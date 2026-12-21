@@ -2,6 +2,8 @@
 #![allow(dead_code, unused_imports)]
 
 mod mutex_guard;
+mod roblox_watch;
+mod system_window;
 
 use mutex_guard::RobloxMutexGuard;
 use std::cell::{Cell, RefCell};
@@ -84,7 +86,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, w};
 
 // ───────────────────────────── Cấu hình ─────────────────────────────
-const PLACE_ID: &str = "2753915549";
 /// Giới hạn an toàn (số ô tối đa); lưới tự mở rộng khi cần.
 const MAX_SLOTS: usize = 100;
 const INIT_SLOTS: usize = 4;
@@ -104,6 +105,7 @@ const ID_HOVER: usize = 1006;
 const ID_SYNC: usize = 1007;
 const ID_VMOUSE: usize = 1008;
 const ID_THEME: usize = 1009;
+const ID_SYS: usize = 1021;
 const ID_LOCK: usize = 1020;
 const ID_GRID_AUTO: usize = 1010;
 const ID_GRID_FIRST: usize = 1011; // 1011.. = PRESETS[0..]
@@ -270,6 +272,21 @@ fn ini_get(key: &str) -> Option<String> {
         .map(|(_, v)| v.trim().to_string())
 }
 
+/// Ghi một khóa vào roblox-hub.ini, giữ nguyên các dòng khác.
+fn ini_set(key: &str, value: &str) {
+    let Some(p) = ini_path() else {
+        return;
+    };
+    let mut lines: Vec<String> = std::fs::read_to_string(&p)
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| l.split_once('=').is_none_or(|(k, _)| k.trim() != key))
+        .map(String::from)
+        .collect();
+    lines.push(format!("{key}={value}"));
+    let _ = std::fs::write(p, lines.join("\n") + "\n");
+}
+
 fn load_settings(st: &mut HubState) {
     st.render = match ini_get("render").as_deref() {
         Some("720") => Some((1280, 720)),
@@ -300,10 +317,11 @@ fn save_settings(st: &HubState) {
     let grid = st.pref.map_or("auto".to_string(), |i| i.to_string());
     let lock = st.lock as u8;
     let wait = ini_get("cho_nhung").unwrap_or_else(|| "0".to_string());
+    let place = ini_get("place_id").unwrap_or_default();
     let _ = std::fs::write(
         p,
         format!(
-            "render={render}\nchuot_ao={}\nhover={}\nluoi={grid}\ngiu_khoa={lock}\ncho_nhung={wait}\n",
+            "render={render}\nchuot_ao={}\nhover={}\nluoi={grid}\ngiu_khoa={lock}\ncho_nhung={wait}\nplace_id={place}\n",
             (st.vmouse > 0) as u8,
             st.hover as u8
         ),
@@ -437,9 +455,18 @@ fn set_lock(on: bool) -> Result<bool, String> {
     let existed = guard.already_existed;
     LOCK.with(|l| *l.borrow_mut() = Some(guard));
     log_event(&format!(
-        "Giữ ROBLOX_singletonMutex (đã tồn tại trước: {existed})"
+        "Giữ khóa Roblox (đã có chương trình khác giữ trước: {existed})"
     ));
     Ok(existed)
+}
+
+/// Gọi trước khi mở Roblox: nếu lúc bật khóa Roblox còn đang chạy thì nay thử chiếm lại.
+/// Trả về false nếu khóa đang bật nhưng Roblox khác vẫn giữ.
+fn retry_lock() -> bool {
+    LOCK.with(|l| match l.borrow_mut().as_mut() {
+        Some(guard) => guard.claim_event().unwrap_or(false),
+        None => true,
+    })
 }
 
 thread_local! {
@@ -645,6 +672,9 @@ fn paint_main(hwnd: HWND) {
         for g in &groups {
             round_box(mem, g, (14.0 * s) as i32, c_bg(), c_border());
         }
+        // Khung bo góc quanh ô nhập ID game.
+        let frame = system_window::game_frame();
+        round_box(mem, &frame, (10.0 * s) as i32, c_btn(), c_soft());
 
         let pad = (14.0 * s) as i32;
         let dot = (8.0 * s) as i32;
@@ -722,6 +752,7 @@ fn button_label(st: &HubState, id: usize) -> String {
         },
         ID_LOCK => format!("Khóa: {}", if st.lock { "BẬT" } else { "TẮT" }),
         ID_THEME => format!("{}  ▾", theme_name()),
+        ID_SYS => ">_".into(),
         ID_GRID_AUTO => "Auto".into(),
         _ => PRESETS
             .get(id.wrapping_sub(ID_GRID_FIRST))
@@ -911,25 +942,50 @@ fn slot_action(slot: HWND, close: bool) {
             return;
         };
         let e = st.embedded.remove(i);
-        release_one(&e);
         DETACHED.with(|d| d.borrow_mut().push(e.hwnd));
-        if close {
-            unsafe {
-                let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
-                    hwnd_of(e.hwnd),
-                    WM_CLOSE,
-                    WPARAM(0),
-                    LPARAM(0),
-                );
-            }
-        }
-        st.status = format!(
-            "Đã {} cửa sổ ở Slot {:02}",
-            if close { "đóng" } else { "tách" },
-            idx + 1
-        );
+        st.status = if !close {
+            release_one(&e);
+            format!("Đã tách cửa sổ ở Slot {:02}", idx + 1)
+        } else if kill_roblox(&e) {
+            format!("Đã tắt game ở Slot {:02}", idx + 1)
+        } else {
+            release_one(&e);
+            format!(
+                "Không tắt được game ở Slot {:02}, đã tách ra ngoài",
+                idx + 1
+            )
+        };
         layout(st);
     });
+}
+
+/// Tắt hẳn tiến trình Roblox của một ô. WM_CLOSE không đủ: Roblox chỉ thu xuống khay.
+fn kill_roblox(e: &Embedded) -> bool {
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
+    let mut pid = 0u32;
+    unsafe {
+        GetWindowThreadProcessId(hwnd_of(e.hwnd), Some(&mut pid));
+        // Chỉ tắt đúng tiến trình Roblox, không đụng chương trình khác.
+        if !roblox_watch::roblox_pids().is_some_and(|p| p.contains(&pid)) {
+            return false;
+        }
+        let Ok(process) = OpenProcess(PROCESS_TERMINATE, false, pid) else {
+            return false;
+        };
+        let ok = TerminateProcess(process, 0).is_ok();
+        let _ = windows::Win32::Foundation::CloseHandle(process);
+        if ok {
+            if e.thumb != 0 {
+                let _ = DwmUnregisterThumbnail(e.thumb);
+            }
+            if ZOOM.get() == e.hwnd {
+                ZOOM.set(0);
+            }
+            vm_reset();
+            log_event(&format!("Đã tắt game bằng nút ✕ (PID {pid})"));
+        }
+        ok
+    }
 }
 
 // ───────────────────────────── Slot (cửa sổ con chứa Roblox) ─────────────────────────────
@@ -1236,7 +1292,7 @@ fn layout(st: &mut HubState) {
             .skip_while(|b| b.gap_before == false || b.w != 60)
             .map(|b| px(b.w) + px(if b.gap_before { 18 } else { 4 }))
             .sum();
-        for b in &st.buttons {
+        for (n, b) in st.buttons.iter().enumerate() {
             if b.gap_before {
                 x += px(14);
                 if b.w == 60 {
@@ -1246,6 +1302,11 @@ fn layout(st: &mut HubState) {
             let wpx = px(b.w);
             let _ = MoveWindow(b.hwnd, x, by, wpx, bh, true);
             x += wpx + px(4);
+            if n == 0 {
+                // Ô ID game nằm ngay sau nút Mở Roblox.
+                system_window::place_game_box(x + px(4), by, px(220), bh);
+                x += px(228);
+            }
         }
 
         // Lưới slot
@@ -1253,7 +1314,13 @@ fn layout(st: &mut HubState) {
         let (cols, rows) = eff_grid(st.pref, needed);
         ensure_slots(st, (cols * rows) as usize);
         let area_w = (rc.right - 2 * m).max(100);
-        let area_h = (rc.bottom - bar_h - status_h - 2 * m).max(100);
+        let log_h = if system_window::is_open() {
+            px(240).min(rc.bottom / 2)
+        } else {
+            0
+        };
+        system_window::place_panel(0, rc.bottom - status_h - log_h, rc.right, log_h);
+        let area_h = (rc.bottom - bar_h - status_h - log_h - 2 * m).max(100);
         let slot_w = ((area_w - gap * (cols - 1)) / cols).max(80);
         let slot_h = ((area_h - gap * (rows - 1)) / rows).max(60);
         for (i, slot) in st.slots.iter().enumerate() {
@@ -2162,18 +2229,32 @@ fn make_dib(screen: HDC, size: i32) -> Option<(HDC, *mut u32)> {
     }
 }
 
-/// Dựng sẵn hình con trỏ mũi tên người dùng đang cài (qua 2 lượt vẽ nền đen / nền trắng để tách alpha).
-fn vm_build_cursor() -> bool {
+/// Mã các con trỏ hệ thống của Windows (mũi tên, chữ I, bàn tay, kéo giãn...).
+const SYSTEM_CURSORS: [u32; 13] = [
+    32512, 32513, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650,
+];
+
+#[derive(Clone, Copy)]
+struct CursorImg {
+    dc: isize,
+    hot: (i32, i32),
+    size: i32,
+}
+
+thread_local! {
+    /// Hình đã dựng theo từng handle con trỏ. None = con trỏ trong suốt / không dựng được.
+    static CURSORS: RefCell<std::collections::HashMap<isize, Option<CursorImg>>> =
+        RefCell::new(std::collections::HashMap::new());
+    /// Handle của hình đang vẽ.
+    static VM_SHAPE: Cell<isize> = const { Cell::new(0) };
+}
+
+/// Dựng hình một con trỏ (qua 2 lượt vẽ nền đen / nền trắng để tách alpha).
+fn build_cursor_image(cur: HCURSOR) -> Option<CursorImg> {
     unsafe {
-        let cur = LoadCursorW(None, IDC_ARROW).unwrap_or_default();
-        if cur.is_invalid() {
-            return false;
-        }
         let hicon = HICON(cur.0);
         let mut ii = ICONINFO::default();
-        if GetIconInfo(hicon, &mut ii).is_err() {
-            return false;
-        }
+        GetIconInfo(hicon, &mut ii).ok()?;
         let hot = (ii.xHotspot as i32, ii.yHotspot as i32);
         if !ii.hbmMask.is_invalid() {
             let _ = DeleteObject(ii.hbmMask);
@@ -2186,33 +2267,92 @@ fn vm_build_cursor() -> bool {
         let black = make_dib(screen, size);
         let white = make_dib(screen, size);
         let fin = make_dib(screen, size);
-        let ok = if let (Some((bdc, bpx)), Some((wdc, wpx)), Some((fdc, fpx))) = (black, white, fin)
-        {
-            let n = (size * size) as usize;
-            for i in 0..n {
-                *wpx.add(i) = 0x00FF_FFFF;
-            }
-            let _ = DrawIconEx(bdc, 0, 0, hicon, 0, 0, 0, HBRUSH::default(), DI_NORMAL);
-            let _ = DrawIconEx(wdc, 0, 0, hicon, 0, 0, 0, HBRUSH::default(), DI_NORMAL);
-            for i in 0..n {
-                let b = *bpx.add(i);
-                let w = *wpx.add(i);
-                let bg = ((b >> 8) & 0xFF) as i32;
-                let wg = ((w >> 8) & 0xFF) as i32;
-                let a = (255 - (wg - bg)).clamp(0, 255) as u32;
-                let rgb = if a == 0 { 0 } else { b & 0x00FF_FFFF };
-                *fpx.add(i) = (a << 24) | rgb;
-            }
-            VM_DC.set(fdc.0 as isize);
-            VM_HOT.set(hot);
-            VM_CSIZE.set(size);
-            true
-        } else {
-            false
-        };
         ReleaseDC(HWND::default(), screen);
-        ok
+        let (Some((bdc, bpx)), Some((wdc, wpx)), Some((fdc, fpx))) = (black, white, fin) else {
+            return None;
+        };
+        let n = (size * size) as usize;
+        for i in 0..n {
+            *wpx.add(i) = 0x00FF_FFFF;
+        }
+        let _ = DrawIconEx(bdc, 0, 0, hicon, 0, 0, 0, HBRUSH::default(), DI_NORMAL);
+        let _ = DrawIconEx(wdc, 0, 0, hicon, 0, 0, 0, HBRUSH::default(), DI_NORMAL);
+        let mut visible = false;
+        for i in 0..n {
+            let b = *bpx.add(i);
+            let w = *wpx.add(i);
+            let bg = ((b >> 8) & 0xFF) as i32;
+            let wg = ((w >> 8) & 0xFF) as i32;
+            let a = (255 - (wg - bg)).clamp(0, 255) as u32;
+            // Điểm "đảo màu" (chữ I kiểu cũ): vẽ đen để còn thấy trên nền sáng.
+            let rgb = if a == 0 || wg < bg {
+                0
+            } else {
+                b & 0x00FF_FFFF
+            };
+            visible |= a != 0;
+            *fpx.add(i) = (a << 24) | rgb;
+        }
+        // Chỉ giữ lại DC kết quả, bỏ 2 DC tạm.
+        let _ = DeleteDC(bdc);
+        let _ = DeleteDC(wdc);
+        visible.then_some(CursorImg {
+            dc: fdc.0 as isize,
+            hot,
+            size,
+        })
     }
+}
+
+fn use_cursor(handle: isize, img: CursorImg) {
+    VM_SHAPE.set(handle);
+    VM_DC.set(img.dc);
+    VM_HOT.set(img.hot);
+    VM_CSIZE.set(img.size);
+}
+
+/// Dựng sẵn mọi con trỏ hệ thống TRƯỚC khi chúng bị thay bằng hình trong suốt.
+fn vm_build_cursor() -> bool {
+    for id in SYSTEM_CURSORS {
+        let Ok(cur) = (unsafe { LoadCursorW(None, PCWSTR(id as usize as *const u16)) }) else {
+            continue;
+        };
+        let img = build_cursor_image(cur);
+        CURSORS.with(|c| c.borrow_mut().insert(cur.0 as isize, img));
+        if id == 32512 {
+            if let Some(img) = img {
+                use_cursor(cur.0 as isize, img);
+            }
+        }
+    }
+    VM_DC.get() != 0
+}
+
+/// Đổi hình con trỏ giả theo con trỏ Roblox đang đặt. Trả về true nếu hình đã đổi.
+fn vm_pick_cursor() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{CURSORINFO, GetCursorInfo};
+    let mut info = CURSORINFO {
+        cbSize: std::mem::size_of::<CURSORINFO>() as u32,
+        ..Default::default()
+    };
+    if unsafe { GetCursorInfo(&mut info) }.is_err() || info.hCursor.is_invalid() {
+        return false;
+    }
+    let handle = info.hCursor.0 as isize;
+    if handle == VM_SHAPE.get() {
+        return false;
+    }
+    // Handle lạ = con trỏ riêng của Roblox, dựng hình lần đầu gặp.
+    let img = CURSORS.with(|c| {
+        *c.borrow_mut()
+            .entry(handle)
+            .or_insert_with(|| build_cursor_image(info.hCursor))
+    });
+    let Some(img) = img else {
+        return false;
+    };
+    use_cursor(handle, img);
+    true
 }
 
 /// Ẩn con trỏ thật của Windows (thay mọi con trỏ hệ thống bằng con trỏ trong suốt).
@@ -2228,10 +2368,7 @@ fn vm_blank_cursors() {
         let and = [0xFFu8; 128];
         let xor = [0u8; 128];
         let inst = GetModuleHandleW(None).unwrap_or_default();
-        for id in [
-            32512u32, 32513, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646, 32648, 32649,
-            32650,
-        ] {
+        for id in SYSTEM_CURSORS {
             if let Ok(c) = CreateCursor(
                 inst,
                 0,
@@ -2431,6 +2568,11 @@ fn poll_stage() {
         set_hub_topmost(true);
     }
     if VM_AWAY.get() || VM_ACTIVE.get() {
+        // Roblox đổi hình con trỏ sau khi nhận chuột, nên kiểm tra lại cả khi chuột đứng yên.
+        if VM_ACTIVE.get() && vm_pick_cursor() {
+            let (x, y) = VM_POS.get();
+            vm_fake_show(x as i32, y as i32);
+        }
         return;
     }
     let mut pos = POINT::default();
@@ -2996,8 +3138,62 @@ fn release_pressed(st: &HubState, except: isize) {
     }
 }
 
+/// Đường dẫn RobloxPlayerBeta.exe: theo giao thức roblox-player, không có thì lấy bản mới nhất trong Versions.
+fn roblox_exe() -> Option<std::path::PathBuf> {
+    use windows::Win32::System::Registry::RRF_RT_REG_SZ;
+    let mut buf = [0u16; 1024];
+    let mut size = std::mem::size_of_val(&buf) as u32;
+    let r = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Classes\\roblox-player\\shell\\open\\command"),
+            PCWSTR::null(),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr() as *mut c_void),
+            Some(&mut size),
+        )
+    };
+    if r.0 == 0 {
+        let cmd = String::from_utf16_lossy(&buf[..(size as usize / 2).saturating_sub(1)]);
+        if let Some(path) = cmd.split('"').nth(1).map(std::path::PathBuf::from) {
+            if path.ends_with("RobloxPlayerBeta.exe") && path.exists() {
+                return Some(path);
+            }
+        }
+    }
+    let versions = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+        .join("Roblox")
+        .join("Versions");
+    std::fs::read_dir(versions)
+        .ok()?
+        .flatten()
+        .map(|d| d.path().join("RobloxPlayerBeta.exe"))
+        .filter(|p| p.exists())
+        .max_by_key(|p| p.metadata().and_then(|m| m.modified()).ok())
+}
+
 fn launch_roblox() -> Result<(), String> {
-    let url = wide_z(&format!("roblox://experiences/start?placeId={PLACE_ID}"));
+    // place_id trong roblox-hub.ini: để trống thì chỉ mở Roblox, có số thì vào thẳng game đó.
+    let place = ini_get("place_id").filter(|v| v.parse::<u64>().is_ok());
+    let link = place.map(|id| format!("roblox://experiences/start?placeId={id}"));
+    // Ưu tiên chạy thẳng file exe để mỗi lần bấm là một tiến trình mới.
+    if let Some(exe) = roblox_exe() {
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.args(link.as_deref());
+        if let Some(dir) = exe.parent() {
+            cmd.current_dir(dir);
+        }
+        match cmd.spawn() {
+            Ok(child) => {
+                log_event(&format!("Mở Roblox bằng exe (PID {})", child.id()));
+                return Ok(());
+            }
+            Err(e) => log_event(&format!("Lỗi chạy {}: {e}", exe.display())),
+        }
+    }
+    log_event("Mở Roblox bằng liên kết roblox://");
+    let url = wide_z(link.as_deref().unwrap_or("roblox://"));
     let r = unsafe {
         ShellExecuteW(
             HWND::default(),
@@ -3073,6 +3269,7 @@ fn on_create(hwnd: HWND, already_existed: bool) {
             (ID_GRID_FIRST + 2, 52, false),
             (ID_GRID_FIRST + 3, 52, false),
             (ID_GRID_FIRST + 4, 52, false),
+            (ID_SYS, 46, true),
             (ID_THEME, 150, true),
         ];
 
@@ -3123,6 +3320,7 @@ fn on_create(hwnd: HWND, already_existed: bool) {
             vmouse: 0,
             lock: LOCK.with(|l| l.borrow().is_some()),
         };
+        system_window::create(hwnd);
         load_settings(&mut st);
         HOVER_ON.set(st.hover);
         apply_topmost(&st);
@@ -3156,6 +3354,9 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             WM_MOVE => {
                 with_state(reposition_docked);
                 LRESULT(0)
+            }
+            windows::Win32::UI::WindowsAndMessaging::WM_CTLCOLOREDIT => {
+                system_window::edit_colors(wp)
             }
             WM_TIMER => {
                 if wp.0 == TIMER_TICK {
@@ -3204,6 +3405,16 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                     return LRESULT(0);
                 }
                 let id = wp.0 & 0xFFFF;
+                if id == system_window::ID_GAME_BOX {
+                    if wp.0 >> 16 == 0x300 {
+                        system_window::game_changed();
+                    }
+                    return LRESULT(0);
+                }
+                if id == ID_SYS {
+                    system_window::toggle();
+                    return LRESULT(0);
+                }
                 if id == ID_THEME {
                     theme_menu(hwnd);
                     return LRESULT(0);
@@ -3211,7 +3422,14 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 with_state(|st| {
                     match id {
                         ID_LAUNCH => {
+                            let locked = retry_lock();
+                            if !locked {
+                                log_event(
+                                    "CẢNH BÁO: Roblox đang giữ ROBLOX_singletonEvent, cửa sổ mới sẽ không mở được",
+                                );
+                            }
                             st.status = match launch_roblox() {
+                                Ok(()) if !locked => "⚠ Roblox đang giữ khóa: thoát hết Roblox (cả ở khay cạnh đồng hồ) rồi bấm Mở Roblox lại".into(),
                                 Ok(()) => "Đang mở Roblox… cửa sổ sẽ tự nhúng khi xuất hiện".into(),
                                 Err(e) => format!("Lỗi mở Roblox: {e}"),
                             };
@@ -3301,10 +3519,10 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                                     "Khóa TẮT: launcher hoặc Roblox tự lo việc mở nhiều cửa sổ"
                                         .into()
                                 } else if existed {
-                                    "Khóa BẬT, nhưng chương trình khác đã tạo khóa này trước hub"
+                                    "Khóa BẬT nhưng Roblox đã chạy trước: thoát hết Roblox (cả ở khay) rồi mở lại"
                                         .into()
                                 } else {
-                                    "Khóa BẬT: hub đang giữ ROBLOX_singletonMutex".into()
+                                    "Khóa BẬT: hub đang giữ khóa của Roblox".into()
                                 };
                             }
                             Err(e) => st.status = format!("Không đổi được khóa: {e}"),
@@ -3395,10 +3613,12 @@ unsafe extern "system" fn main_proc_create(
 
 /// Ghi nhật ký sự kiện vào roblox-hub.log cạnh file chạy (thời gian tính từ lúc hub mở).
 fn log_event(msg: &str) {
-    thread_local! {
-        static T0: Instant = Instant::now();
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetLocalTime(time: *mut [u16; 8]);
     }
-    let secs = T0.with(|t| t.elapsed().as_secs_f32());
+    let mut t = [0u16; 8];
+    unsafe { GetLocalTime(&mut t) };
     if let Ok(p) = std::env::current_exe() {
         use std::io::Write;
         let path = p.with_file_name("roblox-hub.log");
@@ -3407,7 +3627,9 @@ fn log_event(msg: &str) {
             .append(true)
             .open(path)
         {
-            let _ = writeln!(f, "[{secs:8.1}s] {msg}");
+            // Ghi một lần cả dòng để hai luồng không chen chữ vào nhau.
+            let line = format!("[{:02}:{:02}:{:02}] {msg}\n", t[4], t[5], t[6]);
+            let _ = f.write_all(line.as_bytes());
         }
     }
 }
@@ -3452,6 +3674,7 @@ fn install_crash_log() {
 fn main() {
     install_crash_log();
     log_event("Hub khởi động");
+    roblox_watch::start();
     // Mặc định KHÔNG giữ khóa: launcher hỗ trợ nhiều cửa sổ tự lo việc này.
     // Bật bằng nút "Khóa" trên hub (được nhớ trong roblox-hub.ini).
     let already_existed = match set_lock(ini_get("giu_khoa").as_deref() == Some("1")) {
