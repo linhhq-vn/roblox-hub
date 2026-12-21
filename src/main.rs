@@ -1036,6 +1036,16 @@ fn embed(st: &mut HubState, raw: isize) -> bool {
         return false;
     };
     let h = hwnd_of(raw);
+    {
+        let mut pid = 0u32;
+        unsafe {
+            GetWindowThreadProcessId(h, Some(&mut pid));
+        }
+        log_event(&format!(
+            "Nhúng hwnd={raw:#x} pid={pid} vào Slot {:02}",
+            slot + 1
+        ));
+    }
     unsafe {
         if !IsWindow(h).as_bool() {
             return false;
@@ -1340,6 +1350,26 @@ fn release_all(st: &mut HubState) {
     layout(st);
 }
 
+thread_local! {
+    /// Lần đầu thấy mỗi cửa sổ Roblox chưa được nhúng.
+    static FIRST_SEEN: RefCell<Vec<(isize, Instant)>> = const { RefCell::new(Vec::new()) };
+}
+const EMBED_DELAY: Duration = Duration::from_secs(6);
+
+fn window_brief(raw: isize) -> String {
+    let h = hwnd_of(raw);
+    let mut pid = 0u32;
+    let mut title = [0u16; 128];
+    unsafe {
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        let n = windows::Win32::UI::WindowsAndMessaging::GetWindowTextW(h, &mut title);
+        format!(
+            "pid={pid} tiêu đề=\"{}\"",
+            String::from_utf16_lossy(&title[..n.max(0) as usize])
+        )
+    }
+}
+
 fn tick(st: &mut HubState) {
     let before = st.embedded.len();
     let mut gone_slot: Option<usize> = None;
@@ -1355,6 +1385,11 @@ fn tick(st: &mut HubState) {
     });
     let mut changed = st.embedded.len() != before;
     if changed {
+        log_event(&format!(
+            "Cửa sổ ở Slot {:02} đã biến mất. Cửa sổ Roblox còn thấy: {}",
+            gone_slot.map(|n| n + 1).unwrap_or(0),
+            describe_roblox_windows(st.own_pid)
+        ));
         st.status = match gone_slot {
             Some(n) => format!(
                 "Cửa sổ Roblox ở Slot {:02} đã tự đóng (hub không đóng nó)",
@@ -1370,14 +1405,30 @@ fn tick(st: &mut HubState) {
             .filter(|h| !st.embedded.iter().any(|e| e.hwnd == *h))
             .collect();
         let prev = std::mem::take(&mut st.seen);
+        let found_ids = found.clone();
         for h in found {
-            // Phải thấy ở 2 lượt liên tiếp (~0.8s) mới nhúng, để Roblox kịp dựng xong cửa sổ.
-            if prev.contains(&h) && embed(st, h) {
+            // Cửa sổ phải tồn tại đủ EMBED_DELAY (và thấy ở 2 lượt liên tiếp) mới nhúng,
+            // để Roblox kịp khởi động xong, tránh đụng vào cửa sổ chỉ sống vài giây.
+            let age = FIRST_SEEN.with(|f| {
+                let mut f = f.borrow_mut();
+                if let Some((_, t)) = f.iter().find(|(k, _)| *k == h) {
+                    t.elapsed()
+                } else {
+                    f.push((h, Instant::now()));
+                    log_event(&format!(
+                        "Thấy cửa sổ Roblox mới hwnd={h:#x} {}",
+                        window_brief(h)
+                    ));
+                    Duration::ZERO
+                }
+            });
+            if prev.contains(&h) && age >= EMBED_DELAY && embed(st, h) {
                 changed = true;
                 continue;
             }
             st.seen.push(h);
         }
+        FIRST_SEEN.with(|f| f.borrow_mut().retain(|(k, _)| found_ids.contains(k)));
     } else {
         st.seen.clear();
     }
@@ -2988,6 +3039,43 @@ unsafe extern "system" fn main_proc_create(
     unsafe { main_proc(hwnd, msg, wp, lp) }
 }
 
+/// Ghi nhật ký sự kiện vào roblox-hub.log cạnh file chạy (thời gian tính từ lúc hub mở).
+fn log_event(msg: &str) {
+    thread_local! {
+        static T0: Instant = Instant::now();
+    }
+    let secs = T0.with(|t| t.elapsed().as_secs_f32());
+    if let Ok(p) = std::env::current_exe() {
+        use std::io::Write;
+        let path = p.with_file_name("roblox-hub.log");
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(f, "[{secs:8.1}s] {msg}");
+        }
+    }
+}
+
+fn describe_roblox_windows(own_pid: u32) -> String {
+    let list: Vec<String> = find_roblox_windows(own_pid)
+        .into_iter()
+        .map(|h| {
+            let mut pid = 0u32;
+            unsafe {
+                GetWindowThreadProcessId(hwnd_of(h), Some(&mut pid));
+            }
+            format!("hwnd={h:#x} pid={pid}")
+        })
+        .collect();
+    if list.is_empty() {
+        "không có".into()
+    } else {
+        list.join("; ")
+    }
+}
+
 /// Ghi lỗi panic vào roblox-hub-crash.log cạnh file chạy (app không có cửa sổ console nên không thấy lỗi).
 fn install_crash_log() {
     std::panic::set_hook(Box::new(|info| {
@@ -3009,6 +3097,7 @@ fn install_crash_log() {
 
 fn main() {
     install_crash_log();
+    log_event("Hub khởi động");
     let guard = match RobloxMutexGuard::acquire() {
         Ok(g) => g,
         Err(e) => {
@@ -3025,6 +3114,23 @@ fn main() {
         }
     };
     ALREADY_EXISTED.set(guard.already_existed);
+    if guard.already_existed {
+        log_event("CẢNH BÁO: ROBLOX_singletonMutex đã tồn tại, Roblox đang chạy trước hub");
+        let body = wide_z(
+            "Đã có Roblox chạy trước hub (kể cả ở khay hệ thống, cạnh đồng hồ).\n\n\
+             Hub không giữ được khóa nên cửa sổ Roblox mở thêm sẽ tự đóng.\n\n\
+             Cách sửa: chuột phải biểu tượng Roblox ở khay và chọn thoát, hoặc kết thúc \
+             RobloxPlayerBeta.exe trong Task Manager. Sau đó mở lại hub trước khi mở Roblox.",
+        );
+        unsafe {
+            MessageBoxW(
+                HWND::default(),
+                PCWSTR(body.as_ptr()),
+                w!("Roblox Hub"),
+                MB_OK | windows::Win32::UI::WindowsAndMessaging::MB_ICONWARNING,
+            );
+        }
+    }
 
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
