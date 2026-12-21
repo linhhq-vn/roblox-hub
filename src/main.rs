@@ -104,6 +104,7 @@ const ID_HOVER: usize = 1006;
 const ID_SYNC: usize = 1007;
 const ID_VMOUSE: usize = 1008;
 const ID_THEME: usize = 1009;
+const ID_LOCK: usize = 1020;
 const ID_GRID_AUTO: usize = 1010;
 const ID_GRID_FIRST: usize = 1011; // 1011.. = PRESETS[0..]
 const TIMER_TICK: usize = 1;
@@ -126,51 +127,71 @@ thread_local! {
     static THEME_MODE: Cell<u8> = const { Cell::new(0) };
     static THEME_DARK: Cell<bool> = const { Cell::new(true) };
 }
-fn pick(dark: COLORREF, light: COLORREF) -> COLORREF {
-    if THEME_DARK.get() { dark } else { light }
+fn pal(dark: u32, light: u32, one: u32) -> COLORREF {
+    let v = if THEME_MODE.get() == 3 {
+        one
+    } else if THEME_DARK.get() {
+        dark
+    } else {
+        light
+    };
+    rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
-// Tối = One Dark Pro, Sáng = One Light.
+/// Pha màu c lên nền bg theo phần trăm (thay cho rgba trong mẫu).
+fn mix(c: COLORREF, bg: COLORREF, pct: u32) -> COLORREF {
+    let f = |sh: u32| (((c.0 >> sh & 255) * pct + (bg.0 >> sh & 255) * (100 - pct)) / 100) << sh;
+    COLORREF(f(0) | f(8) | f(16))
+}
 fn c_bg() -> COLORREF {
-    pick(rgb(33, 37, 43), rgb(234, 234, 235))
+    pal(0x0c0d10, 0xf1f5f9, 0x1e222a)
 }
 fn c_panel() -> COLORREF {
-    pick(rgb(40, 44, 52), rgb(250, 250, 250))
+    pal(0x14161b, 0xffffff, 0x21252b)
 }
 fn c_slot() -> COLORREF {
-    pick(rgb(30, 34, 40), rgb(226, 226, 228))
+    pal(0x11141c, 0xf8fafc, 0x23272e)
 }
 fn c_border() -> COLORREF {
-    pick(rgb(62, 68, 81), rgb(208, 208, 212))
+    pal(0x282c37, 0xe2e8f0, 0x181a1f)
+}
+fn c_soft() -> COLORREF {
+    pal(0x323846, 0xcbd5e1, 0x3e4451)
 }
 fn c_text() -> COLORREF {
-    pick(rgb(171, 178, 191), rgb(56, 58, 66))
+    pal(0xf3f4f6, 0x0f172a, 0xd7dae0)
 }
 fn c_muted() -> COLORREF {
-    pick(rgb(140, 148, 163), rgb(105, 108, 119))
+    pal(0x6b7280, 0x64748b, 0x7f848e)
 }
 fn c_btn() -> COLORREF {
-    pick(rgb(44, 49, 58), rgb(236, 236, 238))
+    pal(0x1b1e25, 0xf8fafc, 0x2c313a)
 }
 fn c_btn_down() -> COLORREF {
-    pick(rgb(62, 68, 81), rgb(219, 219, 222))
+    pal(0x242832, 0xe2e8f0, 0x353b45)
 }
 fn c_accent() -> COLORREF {
-    pick(rgb(97, 175, 239), rgb(56, 108, 230))
+    pal(0x3b82f6, 0x2563eb, 0x61afef)
 }
 fn c_green() -> COLORREF {
-    pick(rgb(152, 195, 121), rgb(62, 128, 60))
+    pal(0x34d399, 0x059669, 0x98c379)
+}
+fn c_red() -> COLORREF {
+    pal(0xf87171, 0xdc2626, 0xe06c75)
+}
+fn c_purple() -> COLORREF {
+    pal(0xa855f7, 0x7c3aed, 0xc678dd)
 }
 fn c_on_accent() -> COLORREF {
-    pick(rgb(40, 44, 52), rgb(255, 255, 255))
+    pal(0xffffff, 0xffffff, 0x181a1f)
 }
 fn c_ring() -> COLORREF {
-    pick(rgb(97, 175, 239), rgb(56, 108, 230))
+    pal(0x3b82f6, 0x2563eb, 0x61afef)
 }
 fn c_dis_bg() -> COLORREF {
-    pick(rgb(35, 39, 46), rgb(232, 232, 234))
+    pal(0x0c0d10, 0xf1f5f9, 0x1e222a)
 }
 fn c_dis_text() -> COLORREF {
-    pick(rgb(92, 99, 112), rgb(160, 161, 167))
+    pal(0x3f444f, 0xa8b2c0, 0x4b5263)
 }
 
 fn system_is_light() -> bool {
@@ -194,7 +215,7 @@ fn system_is_light() -> bool {
 fn resolve_theme() -> bool {
     let dark = match THEME_MODE.get() {
         1 => false,
-        2 => true,
+        2 | 3 => true,
         _ => !system_is_light(),
     };
     let changed = THEME_DARK.get() != dark;
@@ -214,6 +235,7 @@ fn load_theme() {
             THEME_MODE.set(match t.trim() {
                 "light" => 1,
                 "dark" => 2,
+                "onedark" => 3,
                 _ => 0,
             });
         }
@@ -226,10 +248,66 @@ fn save_theme() {
         let t = match THEME_MODE.get() {
             1 => "light",
             2 => "dark",
+            3 => "onedark",
             _ => "system",
         };
         let _ = std::fs::write(p, t);
     }
+}
+
+// ───────────────────────────── Cài đặt (roblox-hub.ini) ─────────────────────────────
+fn ini_path() -> Option<std::path::PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .map(|p| p.with_file_name("roblox-hub.ini"))
+}
+
+fn ini_get(key: &str) -> Option<String> {
+    let text = std::fs::read_to_string(ini_path()?).ok()?;
+    text.lines()
+        .filter_map(|l| l.split_once('='))
+        .find(|(k, _)| k.trim() == key)
+        .map(|(_, v)| v.trim().to_string())
+}
+
+fn load_settings(st: &mut HubState) {
+    st.render = match ini_get("render").as_deref() {
+        Some("720") => Some((1280, 720)),
+        Some("1080") => Some((1920, 1080)),
+        _ => None,
+    };
+    // Chuột ảo chỉ dùng được khi Render bật.
+    st.vmouse = if st.render.is_some() && ini_get("chuot_ao").as_deref() == Some("1") {
+        2
+    } else {
+        0
+    };
+    st.hover = ini_get("hover").as_deref() != Some("0");
+    st.pref = ini_get("luoi")
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|i| *i < PRESETS.len());
+}
+
+fn save_settings(st: &HubState) {
+    let Some(p) = ini_path() else {
+        return;
+    };
+    let render = match st.render {
+        Some((1280, _)) => "720",
+        Some(_) => "1080",
+        None => "0",
+    };
+    let grid = st.pref.map_or("auto".to_string(), |i| i.to_string());
+    let lock = st.lock as u8;
+    let wait = ini_get("cho_nhung").unwrap_or_else(|| "0".to_string());
+    let _ = std::fs::write(
+        p,
+        format!(
+            "render={render}\nchuot_ao={}\nhover={}\nluoi={grid}\ngiu_khoa={lock}\ncho_nhung={wait}\n",
+            (st.vmouse > 0) as u8,
+            st.hover as u8
+        ),
+    );
 }
 
 fn apply_titlebar(hwnd: HWND) {
@@ -251,19 +329,48 @@ fn apply_titlebar(hwnd: HWND) {
     }
 }
 
-fn cycle_theme(st: &mut HubState) {
-    THEME_MODE.set((THEME_MODE.get() + 1) % 3);
-    resolve_theme();
-    save_theme();
-    apply_titlebar(st.main);
-    st.status = format!(
-        "Chủ đề: {}",
-        match THEME_MODE.get() {
-            1 => "Sáng",
-            2 => "Tối",
-            _ => "Theo hệ thống",
+fn theme_name() -> &'static str {
+    match THEME_MODE.get() {
+        1 => "Sáng",
+        2 => "Tối",
+        3 => "One Dark Pro",
+        _ => "Hệ thống",
+    }
+}
+
+/// Menu chọn chủ đề. Gọi ngoài with_state vì menu chạy vòng lặp tin nhắn riêng.
+fn theme_menu(hwnd: HWND) {
+    use windows::Win32::UI::WindowsAndMessaging as wm;
+    unsafe {
+        let Ok(menu) = wm::CreatePopupMenu() else {
+            return;
+        };
+        let items = [
+            (0u8, w!("Theo hệ thống (Auto)")),
+            (2, w!("Tối (Modern Dark)")),
+            (1, w!("Sáng (Modern Light)")),
+            (3, w!("One Dark Pro")),
+        ];
+        for (mode, text) in items {
+            let mark = if THEME_MODE.get() == mode {
+                wm::MF_CHECKED
+            } else {
+                wm::MF_UNCHECKED
+            };
+            let _ = wm::AppendMenuW(menu, wm::MF_STRING | mark, mode as usize + 1, text);
         }
-    );
+        let mut pt = POINT::default();
+        let _ = GetCursorPos(&mut pt);
+        let picked = wm::TrackPopupMenu(menu, wm::TPM_RETURNCMD, pt.x, pt.y, 0, hwnd, None).0;
+        let _ = wm::DestroyMenu(menu);
+        if picked > 0 {
+            THEME_MODE.set(picked as u8 - 1);
+            resolve_theme();
+            save_theme();
+            apply_titlebar(hwnd);
+            with_state(layout);
+        }
+    }
 }
 
 // ───────────────────────────── State ─────────────────────────────
@@ -310,6 +417,33 @@ struct HubState {
     sync: bool,
     /// Chuột ảo cho Render: 0 = tắt, 1 = kiểu 1, 2 = kiểu 2 (hub cho chuột xuyên qua).
     vmouse: u8,
+    /// Hub có đang giữ ROBLOX_singletonMutex không.
+    lock: bool,
+}
+
+thread_local! {
+    /// Khóa ROBLOX_singletonMutex đang giữ (None = không giữ). Chỉ dùng ở luồng giao diện.
+    static LOCK: RefCell<Option<RobloxMutexGuard>> = const { RefCell::new(None) };
+}
+
+/// Bật hoặc tắt khóa. Trả về true nếu lúc bật thì khóa đã có chương trình khác tạo trước.
+fn set_lock(on: bool) -> Result<bool, String> {
+    if !on {
+        LOCK.with(|l| l.borrow_mut().take());
+        log_event("Không giữ ROBLOX_singletonMutex");
+        return Ok(false);
+    }
+    let guard = RobloxMutexGuard::acquire()?;
+    let existed = guard.already_existed;
+    LOCK.with(|l| *l.borrow_mut() = Some(guard));
+    log_event(&format!(
+        "Giữ ROBLOX_singletonMutex (đã tồn tại trước: {existed})"
+    ));
+    Ok(existed)
+}
+
+thread_local! {
+    static DETACHED: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) };
 }
 
 thread_local! {
@@ -463,16 +597,6 @@ fn paint_main(hwnd: HWND) {
             mem,
             &RECT {
                 left: 0,
-                top: 0,
-                right: rc.right,
-                bottom: ((2.0 * s) as i32).max(1),
-            },
-            c_accent(),
-        );
-        fill(
-            mem,
-            &RECT {
-                left: 0,
                 top: rc.bottom - status_h,
                 right: rc.right,
                 bottom: rc.bottom,
@@ -489,33 +613,37 @@ fn paint_main(hwnd: HWND) {
             },
             c_border(),
         );
-        let seps: Vec<isize> = with_state_ref(|st| {
+        let btns: Vec<(isize, bool)> = with_state_ref(|st| {
             st.buttons
                 .iter()
-                .filter(|b| b.gap_before)
-                .map(|b| b.hwnd.0 as isize)
+                .map(|b| (b.hwnd.0 as isize, b.gap_before))
                 .collect()
         })
         .unwrap_or_default();
-        for h in seps {
+        let mut groups: Vec<RECT> = Vec::new();
+        // Bỏ nút đầu (Mở Roblox) và nút cuối (Chủ đề): hai nút này đứng riêng.
+        for (h, first) in btns.iter().skip(1).take(btns.len().saturating_sub(2)) {
             let mut wr = RECT::default();
-            let _ = GetWindowRect(HWND(h as *mut c_void), &mut wr);
-            let mut sp = POINT {
+            let _ = GetWindowRect(HWND(*h as *mut c_void), &mut wr);
+            let mut a = POINT {
                 x: wr.left,
                 y: wr.top,
             };
-            let _ = ScreenToClient(hwnd, &mut sp);
-            let sx = sp.x - (12.0 * s) as i32;
-            fill(
-                mem,
-                &RECT {
-                    left: sx,
-                    top: (14.0 * s) as i32,
-                    right: sx + 1,
-                    bottom: bar_h - (14.0 * s) as i32,
-                },
-                c_border(),
-            );
+            let _ = ScreenToClient(hwnd, &mut a);
+            let p = (3.0 * s) as i32;
+            let r = RECT {
+                left: a.x - p,
+                top: a.y - p,
+                right: a.x + wr.right - wr.left + p,
+                bottom: a.y + wr.bottom - wr.top + p,
+            };
+            match groups.last_mut() {
+                Some(g) if !*first => g.right = r.right,
+                _ => groups.push(r),
+            }
+        }
+        for g in &groups {
+            round_box(mem, g, (14.0 * s) as i32, c_bg(), c_border());
         }
 
         let pad = (14.0 * s) as i32;
@@ -544,8 +672,8 @@ fn paint_main(hwnd: HWND) {
             (
                 st.status.clone(),
                 format!(
-                    "Tự nhúng: {}  ·  {} cửa sổ Roblox",
-                    if st.auto_embed { "BẬT" } else { "TẮT" },
+                    "Lưới: {}  •  {} cửa sổ Roblox",
+                    eff_preset_idx(st).map_or("Auto", |i| PRESETS[i].2),
                     st.embedded.len()
                 ),
             )
@@ -580,7 +708,7 @@ fn button_label(st: &HubState, id: usize) -> String {
     match id {
         ID_LAUNCH => "+  Mở Roblox".into(),
         ID_AUTO => format!("Tự nhúng: {}", if st.auto_embed { "BẬT" } else { "TẮT" }),
-        ID_RELEASE => "Trả hết ra".into(),
+        ID_RELEASE => "Trả tất cả ra".into(),
         ID_MODE => format!("Kiểu: {}", if st.dock_mode { "NEO" } else { "NHÚNG" }),
         ID_RES => match st.render {
             None => "Render: Theo ô".into(),
@@ -592,14 +720,8 @@ fn button_label(st: &HubState, id: usize) -> String {
             0 => "Chuột ảo: TẮT".into(),
             _ => "Chuột ảo: BẬT".into(),
         },
-        ID_THEME => format!(
-            "Chủ đề: {}",
-            match THEME_MODE.get() {
-                1 => "Sáng",
-                2 => "Tối",
-                _ => "Hệ thống",
-            }
-        ),
+        ID_LOCK => format!("Khóa: {}", if st.lock { "BẬT" } else { "TẮT" }),
+        ID_THEME => format!("{}  ▾", theme_name()),
         ID_GRID_AUTO => "Auto".into(),
         _ => PRESETS
             .get(id.wrapping_sub(ID_GRID_FIRST))
@@ -628,6 +750,7 @@ fn button_active(st: &HubState, id: usize) -> Option<COLORREF> {
     match id {
         ID_AUTO if st.auto_embed => Some(c_green()),
         ID_HOVER if st.hover => Some(c_green()),
+        ID_LOCK if st.lock => Some(c_green()),
         ID_SYNC if st.sync => Some(c_green()),
         ID_VMOUSE if st.vmouse > 0 => Some(c_green()),
         ID_RES if st.render.is_some() => Some(c_accent()),
@@ -645,68 +768,168 @@ fn button_active(st: &HubState, id: usize) -> Option<COLORREF> {
 fn draw_button(dis: &DRAWITEMSTRUCT) {
     unsafe {
         let id = dis.CtlID as usize;
-        let (label, active, blocked) = with_state_ref(|st| {
+        let (label, on, blocked) = with_state_ref(|st| {
             (
                 button_label(st, id),
-                button_active(st, id),
+                button_active(st, id).is_some(),
                 grid_blocked(st, id),
             )
         })
         .unwrap_or_default();
         let pressed = dis.itemState.0 & ODS_SELECTED.0 != 0;
-        let disabled = blocked || dis.itemState.0 & 0x0004 != 0;
-        let bg = if disabled {
-            c_dis_bg()
+        let grid = (ID_GRID_AUTO..=1015).contains(&id);
+        let toggle = [ID_AUTO, ID_HOVER, ID_VMOUSE, ID_LOCK, ID_RES].contains(&id);
+        let parent = if id == ID_LAUNCH || id == ID_THEME {
+            c_panel()
         } else {
-            match (active, pressed) {
-                (Some(c), false) => c,
-                (Some(_), true) => c_btn_down(),
-                (None, true) => c_btn_down(),
-                (None, false) => c_btn(),
-            }
+            c_bg()
         };
-        let focused = dis.itemState.0 & 0x0010 != 0;
-        let border = if focused && !disabled {
-            c_ring()
-        } else if active.is_none() && !pressed && !disabled {
-            c_border()
+        let tint = |c: COLORREF| (mix(c, parent, 15), c, mix(c, parent, 35));
+        let (mut bg, fg, mut border) = if blocked {
+            (parent, c_dis_text(), parent)
+        } else if id == ID_LAUNCH || (grid && on) {
+            (c_accent(), c_on_accent(), c_accent())
+        } else if grid {
+            (parent, c_text(), parent)
+        } else if id == ID_THEME {
+            tint(c_purple())
+        } else if toggle && on {
+            tint(if id == ID_LOCK {
+                c_red()
+            } else if id == ID_RES {
+                c_accent()
+            } else {
+                c_green()
+            })
         } else {
-            bg
+            (c_btn(), if toggle { c_muted() } else { c_text() }, c_btn())
         };
-        fill(dis.hDC, &dis.rcItem, c_panel());
-        let pen = CreatePen(PS_SOLID, if focused { 2 } else { 1 }, border);
-        let brush = CreateSolidBrush(bg);
-        let op = SelectObject(dis.hDC, pen);
-        let ob = SelectObject(dis.hDC, brush);
-        let r = (10.0 * scale_of(dis.hwndItem)) as i32;
-        let _ = RoundRect(
-            dis.hDC,
-            dis.rcItem.left,
-            dis.rcItem.top,
-            dis.rcItem.right,
-            dis.rcItem.bottom,
-            r,
-            r,
-        );
-        SelectObject(dis.hDC, ob);
-        SelectObject(dis.hDC, op);
-        let _ = DeleteObject(pen);
-        let _ = DeleteObject(brush);
+        if pressed && !blocked {
+            bg = mix(fg, bg, 12);
+        }
+        if dis.itemState.0 & 0x0010 != 0 && !blocked {
+            border = c_ring();
+        }
+        fill(dis.hDC, &dis.rcItem, parent);
+        let s = scale_of(dis.hwndItem);
+        let r = dis.rcItem;
+        round_box(dis.hDC, &r, (10.0 * s) as i32, bg, border);
+        let mut text_rc = r;
+        if toggle {
+            let d = (7.0 * s) as i32;
+            let x = r.left + (11.0 * s) as i32;
+            let y = (r.top + r.bottom - d) / 2;
+            let dot = RECT {
+                left: x,
+                top: y,
+                right: x + d,
+                bottom: y + d,
+            };
+            round_box(dis.hDC, &dot, d, fg, fg);
+            text_rc.left = dot.right;
+        }
         draw_text(
             dis.hDC,
             &label,
-            &dis.rcItem,
-            if disabled {
-                c_dis_text()
-            } else if active.is_some() && !pressed {
-                c_on_accent()
-            } else {
-                c_text()
-            },
-            active.is_some() && !disabled,
+            &text_rc,
+            fg,
+            true,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE,
         );
+        if blocked {
+            let (cx, cy, h) = (
+                (r.left + r.right) / 2,
+                (r.top + r.bottom) / 2,
+                (12.0 * s) as i32,
+            );
+            fill(
+                dis.hDC,
+                &RECT {
+                    left: cx - h,
+                    top: cy,
+                    right: cx + h,
+                    bottom: cy + 1,
+                },
+                fg,
+            );
+        }
     }
+}
+
+fn round_box(hdc: HDC, r: &RECT, radius: i32, bg: COLORREF, border: COLORREF) {
+    unsafe {
+        let pen = CreatePen(PS_SOLID, 1, border);
+        let brush = CreateSolidBrush(bg);
+        let op = SelectObject(hdc, pen);
+        let ob = SelectObject(hdc, brush);
+        let _ = RoundRect(hdc, r.left, r.top, r.right, r.bottom, radius, radius);
+        SelectObject(hdc, ob);
+        SelectObject(hdc, op);
+        let _ = DeleteObject(pen);
+        let _ = DeleteObject(brush);
+    }
+}
+
+fn header_h(slot: HWND) -> i32 {
+    (30.0 * scale_of(slot)) as i32
+}
+
+/// Vùng dành cho Roblox trong ô (toạ độ màn hình), nằm dưới thanh tiêu đề của ô.
+fn content_rect(slot: HWND, r: &mut RECT) -> bool {
+    unsafe {
+        if GetWindowRect(slot, r).is_err() {
+            return false;
+        }
+    }
+    r.top += header_h(slot);
+    true
+}
+
+/// Hai nút ở góc phải thanh tiêu đề ô: (Tách, ✕).
+fn header_buttons(slot: HWND, width: i32) -> (RECT, RECT) {
+    let s = scale_of(slot);
+    let px = |v: f32| (v * s) as i32;
+    let close = RECT {
+        left: width - px(34.0),
+        top: px(5.0),
+        right: width - px(8.0),
+        bottom: px(25.0),
+    };
+    let pop = RECT {
+        left: close.left - px(50.0),
+        right: close.left - px(6.0),
+        ..close
+    };
+    (pop, close)
+}
+
+/// Tách (close = false) hoặc đóng (close = true) cửa sổ trong một ô.
+fn slot_action(slot: HWND, close: bool) {
+    with_state(|st| {
+        let idx = unsafe { GetWindowLongPtrW(slot, GWLP_USERDATA) } as usize;
+        let Some(i) = st.embedded.iter().position(|e| e.slot == idx) else {
+            return;
+        };
+        let e = st.embedded.remove(i);
+        release_one(&e);
+        DETACHED.with(|d| d.borrow_mut().push(e.hwnd));
+        if close {
+            unsafe {
+                let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+                    hwnd_of(e.hwnd),
+                    WM_CLOSE,
+                    WPARAM(0),
+                    LPARAM(0),
+                );
+            }
+        }
+        st.status = format!(
+            "Đã {} cửa sổ ở Slot {:02}",
+            if close { "đóng" } else { "tách" },
+            idx + 1
+        );
+        layout(st);
+    });
 }
 
 // ───────────────────────────── Slot (cửa sổ con chứa Roblox) ─────────────────────────────
@@ -762,10 +985,61 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 let mut rc = RECT::default();
                 let _ = GetClientRect(hwnd, &mut rc);
                 fill(hdc, &rc, c_slot());
+                if slot_in_use(hwnd) {
+                    let s = scale_of(hwnd);
+                    let px = |v: f32| (v * s) as i32;
+                    let h = header_h(hwnd);
+                    let idx = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as usize;
+                    let head = RECT { bottom: h, ..rc };
+                    fill(hdc, &head, c_panel());
+                    let badge = RECT {
+                        left: px(8.0),
+                        top: px(6.0),
+                        right: px(70.0),
+                        bottom: h - px(6.0),
+                    };
+                    let tint = mix(c_accent(), c_panel(), 15);
+                    round_box(hdc, &badge, px(8.0), tint, tint);
+                    let center = DT_CENTER | DT_VCENTER | DT_SINGLELINE;
+                    draw_text(
+                        hdc,
+                        &format!("SLOT {:02}", idx + 1),
+                        &badge,
+                        c_accent(),
+                        true,
+                        center,
+                    );
+                    let pid = with_state_ref(|st| {
+                        st.embedded.iter().find(|e| e.slot == idx).map(|e| {
+                            let mut pid = 0u32;
+                            GetWindowThreadProcessId(hwnd_of(e.hwnd), Some(&mut pid));
+                            pid
+                        })
+                    })
+                    .flatten()
+                    .unwrap_or(0);
+                    let title = RECT {
+                        left: badge.right + px(8.0),
+                        ..head
+                    };
+                    draw_text(
+                        hdc,
+                        &format!("Roblox • PID {pid}"),
+                        &title,
+                        c_text(),
+                        true,
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+                    );
+                    let (pop, close) = header_buttons(hwnd, rc.right);
+                    for (r, label) in [(pop, "Tách"), (close, "✕")] {
+                        round_box(hdc, &r, px(8.0), c_btn(), c_soft());
+                        draw_text(hdc, label, &r, c_text(), false, center);
+                    }
+                }
                 if slot_child(hwnd).is_none() && !slot_in_use(hwnd) {
                     let s = scale_of(hwnd);
-                    let pen = CreatePen(PS_SOLID, 1, c_border());
-                    let brush = CreateSolidBrush(c_slot());
+                    let pen = CreatePen(windows::Win32::Graphics::Gdi::PS_DASH, 1, c_soft());
+                    let brush = CreateSolidBrush(c_panel());
                     let op = SelectObject(hdc, pen);
                     let ob = SelectObject(hdc, brush);
                     let r = (12.0 * s) as i32;
@@ -866,7 +1140,22 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 DefWindowProcW(hwnd, msg, wp, lp)
             }
             // Click vào ô (ảnh thu nhỏ) không được kích hoạt hub, nếu không bàn phím sẽ rơi về hub.
-            WM_LBUTTONDOWN => LRESULT(0),
+            WM_LBUTTONDOWN => {
+                if slot_in_use(hwnd) {
+                    let (x, y) = (
+                        (lp.0 & 0xFFFF) as i16 as i32,
+                        (lp.0 >> 16 & 0xFFFF) as i16 as i32,
+                    );
+                    let mut rc = RECT::default();
+                    let _ = GetClientRect(hwnd, &mut rc);
+                    let (pop, close) = header_buttons(hwnd, rc.right);
+                    let hit = |r: RECT| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+                    if hit(pop) || hit(close) {
+                        slot_action(hwnd, hit(close));
+                    }
+                }
+                LRESULT(0)
+            }
             WM_MOUSEACTIVATE => LRESULT(3), // MA_NOACTIVATE
             WM_SETFOCUS => {
                 if let Some(child) = slot_child(hwnd) {
@@ -941,13 +1230,22 @@ fn layout(st: &mut HubState) {
         let by = px(11);
         let bh = bar_h - 2 * by - 1;
         let mut x = m;
+        let right: i32 = st
+            .buttons
+            .iter()
+            .skip_while(|b| b.gap_before == false || b.w != 60)
+            .map(|b| px(b.w) + px(if b.gap_before { 18 } else { 4 }))
+            .sum();
         for b in &st.buttons {
             if b.gap_before {
-                x += px(16);
+                x += px(14);
+                if b.w == 60 {
+                    x = x.max(rc.right - m - right + px(14));
+                }
             }
             let wpx = px(b.w);
             let _ = MoveWindow(b.hwnd, x, by, wpx, bh, true);
-            x += wpx + px(8);
+            x += wpx + px(4);
         }
 
         // Lưới slot
@@ -970,7 +1268,13 @@ fn layout(st: &mut HubState) {
                     let _ = ShowWindow(*slot, SW_HIDE);
                     continue;
                 }
-                let sy = if duo {
+                let wide = cols == 2 && rows == 1 && st.render.is_some();
+                let slot_h = if wide {
+                    slot_h.min(slot_w * 9 / 16 + px(30))
+                } else {
+                    slot_h
+                };
+                let sy = if duo || wide {
                     bar_h + m + (area_h - slot_h) / 2
                 } else {
                     bar_h + m + r * (slot_h + gap)
@@ -1191,7 +1495,7 @@ fn embed(st: &mut HubState, raw: isize) -> bool {
 fn place_docked(h: HWND, slot: HWND, frame: bool) {
     unsafe {
         let mut r = RECT::default();
-        if GetWindowRect(slot, &mut r).is_err() || r.right - r.left <= 0 || r.bottom - r.top <= 0 {
+        if !content_rect(slot, &mut r) || r.right - r.left <= 0 || r.bottom - r.top <= 0 {
             return;
         }
         let mut flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
@@ -1256,7 +1560,7 @@ fn update_thumb(main: HWND, slot: HWND, e: &Embedded) {
     let (rw, rh) = real_size(e);
     unsafe {
         let mut r = RECT::default();
-        if GetWindowRect(slot, &mut r).is_err() {
+        if !content_rect(slot, &mut r) {
             return;
         }
         let mut pt = POINT {
@@ -1290,7 +1594,9 @@ fn display_rect(st: &HubState, e: &Embedded) -> Option<RECT> {
     unsafe {
         let mut r = RECT::default();
         if e.scaled.is_some() {
-            GetWindowRect(st.slots[e.slot], &mut r).ok()?;
+            if !content_rect(st.slots[e.slot], &mut r) {
+                return None;
+            }
             let (rw, rh) = real_size(e);
             let (ox, oy, w, h) = fit(r.right - r.left, r.bottom - r.top, rw, rh);
             Some(RECT {
@@ -1354,7 +1660,14 @@ thread_local! {
     /// Lần đầu thấy mỗi cửa sổ Roblox chưa được nhúng.
     static FIRST_SEEN: RefCell<Vec<(isize, Instant)>> = const { RefCell::new(Vec::new()) };
 }
-const EMBED_DELAY: Duration = Duration::from_secs(6);
+/// Số giây chờ trước khi nhúng cửa sổ mới (cho_nhung trong roblox-hub.ini, mặc định 0).
+fn embed_delay() -> Duration {
+    static DELAY: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
+    *DELAY.get_or_init(|| {
+        let secs = ini_get("cho_nhung").and_then(|v| v.parse::<u64>().ok());
+        Duration::from_secs(secs.unwrap_or(0))
+    })
+}
 
 fn window_brief(raw: isize) -> String {
     let h = hwnd_of(raw);
@@ -1403,11 +1716,12 @@ fn tick(st: &mut HubState) {
         let found: Vec<isize> = find_roblox_windows(st.own_pid)
             .into_iter()
             .filter(|h| !st.embedded.iter().any(|e| e.hwnd == *h))
+            .filter(|h| !DETACHED.with(|d| d.borrow().contains(h)))
             .collect();
         let prev = std::mem::take(&mut st.seen);
         let found_ids = found.clone();
         for h in found {
-            // Cửa sổ phải tồn tại đủ EMBED_DELAY (và thấy ở 2 lượt liên tiếp) mới nhúng,
+            // Cửa sổ phải tồn tại đủ embed_delay() (và thấy ở 2 lượt liên tiếp) mới nhúng,
             // để Roblox kịp khởi động xong, tránh đụng vào cửa sổ chỉ sống vài giây.
             let age = FIRST_SEEN.with(|f| {
                 let mut f = f.borrow_mut();
@@ -1422,7 +1736,7 @@ fn tick(st: &mut HubState) {
                     Duration::ZERO
                 }
             });
-            if prev.contains(&h) && age >= EMBED_DELAY && embed(st, h) {
+            if prev.contains(&h) && age >= embed_delay() && embed(st, h) {
                 changed = true;
                 continue;
             }
@@ -1907,6 +2221,9 @@ fn vm_blank_cursors() {
         return;
     }
     VM_BLANK.set(true);
+    if let Some(p) = cursor_marker() {
+        let _ = std::fs::write(p, "1");
+    }
     unsafe {
         let and = [0xFFu8; 128];
         let xor = [0u8; 128];
@@ -1973,6 +2290,13 @@ fn vm_detach_show() {
 }
 
 /// Trả lại bộ con trỏ gốc của người dùng.
+/// File đánh dấu: còn file này nghĩa là hub đã ẩn con trỏ mà chưa kịp trả lại.
+fn cursor_marker() -> Option<std::path::PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .map(|p| p.with_file_name("roblox-hub.cursor"))
+}
+
 fn vm_restore_cursors() {
     vm_detach_show();
     if !VM_BLANK.get() {
@@ -1980,6 +2304,9 @@ fn vm_restore_cursors() {
     }
     VM_BLANK.set(false);
     vm_reload_cursors();
+    if let Some(p) = cursor_marker() {
+        let _ = std::fs::remove_file(p);
+    }
 }
 
 fn vm_reload_cursors() {
@@ -2701,7 +3028,10 @@ fn on_create(hwnd: HWND, already_existed: bool) {
 
         VM_MAIN.set(hwnd.0 as isize);
         // Nếu lần chạy trước bị tắt đột ngột khi đang ẩn con trỏ thì trả lại bộ con trỏ gốc.
-        vm_reload_cursors();
+        if let Some(p) = cursor_marker().filter(|p| p.exists()) {
+            vm_reload_cursors();
+            let _ = std::fs::remove_file(p);
+        }
         let have_cursor_image = vm_build_cursor();
         let fake = CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
@@ -2731,11 +3061,12 @@ fn on_create(hwnd: HWND, already_existed: bool) {
 
         let defs: Vec<(usize, i32, bool)> = vec![
             (ID_LAUNCH, 124, false),
-            (ID_AUTO, 130, false),
+            (ID_AUTO, 138, true),
             (ID_RELEASE, 104, false),
-            (ID_RES, 150, true),
-            (ID_HOVER, 104, false),
-            (ID_VMOUSE, 130, false),
+            (ID_RES, 164, true),
+            (ID_HOVER, 116, true),
+            (ID_VMOUSE, 140, false),
+            (ID_LOCK, 110, false),
             (ID_GRID_AUTO, 60, true),
             (ID_GRID_FIRST, 52, false),
             (ID_GRID_FIRST + 1, 52, false),
@@ -2790,7 +3121,11 @@ fn on_create(hwnd: HWND, already_existed: bool) {
             hover: true,
             sync: false,
             vmouse: 0,
+            lock: LOCK.with(|l| l.borrow().is_some()),
         };
+        load_settings(&mut st);
+        HOVER_ON.set(st.hover);
+        apply_topmost(&st);
         layout(&mut st);
         STATE.with(|s| *s.borrow_mut() = Some(st));
         SetTimer(hwnd, TIMER_TICK, TIMER_MS, None);
@@ -2869,6 +3204,10 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                     return LRESULT(0);
                 }
                 let id = wp.0 & 0xFFFF;
+                if id == ID_THEME {
+                    theme_menu(hwnd);
+                    return LRESULT(0);
+                }
                 with_state(|st| {
                     match id {
                         ID_LAUNCH => {
@@ -2955,7 +3294,21 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                                 st.status = "Đồng bộ TẮT".into();
                             }
                         }
-                        ID_THEME => cycle_theme(st),
+                        ID_LOCK => match set_lock(!st.lock) {
+                            Ok(existed) => {
+                                st.lock = !st.lock;
+                                st.status = if !st.lock {
+                                    "Khóa TẮT: launcher hoặc Roblox tự lo việc mở nhiều cửa sổ"
+                                        .into()
+                                } else if existed {
+                                    "Khóa BẬT, nhưng chương trình khác đã tạo khóa này trước hub"
+                                        .into()
+                                } else {
+                                    "Khóa BẬT: hub đang giữ ROBLOX_singletonMutex".into()
+                                };
+                            }
+                            Err(e) => st.status = format!("Không đổi được khóa: {e}"),
+                        },
                         ID_GRID_AUTO => st.pref = None,
                         x if (ID_GRID_FIRST..ID_GRID_FIRST + PRESETS.len()).contains(&x) => {
                             if !grid_blocked(st, x) {
@@ -2964,6 +3317,7 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                         }
                         _ => {}
                     }
+                    save_settings(st);
                     layout(st);
                 });
                 LRESULT(0)
@@ -3098,8 +3452,10 @@ fn install_crash_log() {
 fn main() {
     install_crash_log();
     log_event("Hub khởi động");
-    let guard = match RobloxMutexGuard::acquire() {
-        Ok(g) => g,
+    // Mặc định KHÔNG giữ khóa: launcher hỗ trợ nhiều cửa sổ tự lo việc này.
+    // Bật bằng nút "Khóa" trên hub (được nhớ trong roblox-hub.ini).
+    let already_existed = match set_lock(ini_get("giu_khoa").as_deref() == Some("1")) {
+        Ok(existed) => existed,
         Err(e) => {
             let body = wide_z(&format!("Không giữ được ROBLOX_singletonMutex:\n{e}"));
             unsafe {
@@ -3110,11 +3466,11 @@ fn main() {
                     MB_OK | MB_ICONERROR,
                 );
             }
-            return;
+            false
         }
     };
-    ALREADY_EXISTED.set(guard.already_existed);
-    if guard.already_existed {
+    ALREADY_EXISTED.set(already_existed);
+    if already_existed {
         log_event("CẢNH BÁO: ROBLOX_singletonMutex đã tồn tại, Roblox đang chạy trước hub");
         let body = wide_z(
             "Đã có Roblox chạy trước hub (kể cả ở khay hệ thống, cạnh đồng hồ).\n\n\
@@ -3191,6 +3547,7 @@ fn main() {
             return;
         };
         let _ = ShowWindow(hwnd, SW_SHOWMAXIMIZED);
+        log_event("Cửa sổ hub đã hiện");
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
@@ -3198,5 +3555,5 @@ fn main() {
             DispatchMessageW(&msg);
         }
     }
-    drop(guard);
+    LOCK.with(|l| l.borrow_mut().take());
 }
