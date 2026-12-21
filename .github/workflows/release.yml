@@ -1,7 +1,7 @@
 name: Release
 
 # Cách chạy:
-#  0) git push lên nhánh main: tự tính tag kế tiếp, tạo tag, build và đăng Release.
+#  0) git push lên nhánh main (có sửa code): tự tính tag kế tiếp, tạo tag, build và đăng Release.
 #  1) Đẩy tag thủ công:  git tag v0.1.5 && git push origin v0.1.5
 #     -> build đúng phiên bản của tag, rồi tạo Release.
 #  2) Hoặc vào tab Actions > Release > "Run workflow":
@@ -15,9 +15,13 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      - "**.md"
-      - ".gitignore"
+    # Chỉ phát hành khi phần dùng để build thay đổi (không áp dụng cho push tag).
+    paths:
+      - "src/**"
+      - "assets/icon.ico"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "build.rs"
     tags:
       - "v*"
   workflow_dispatch:

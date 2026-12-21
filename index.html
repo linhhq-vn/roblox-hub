@@ -20,10 +20,8 @@
       --primary-soft: rgba(59, 130, 246, 0.14);
       --accent-green: #10b981;
       --accent-green-soft: rgba(16, 185, 129, 0.14);
-      --accent-amber: #f59e0b;
       --radius-lg: 16px;
       --radius-md: 12px;
-      --radius-sm: 8px;
       --container: 1120px;
     }
 
@@ -431,7 +429,7 @@
       max-width: 640px;
     }
 
-    /* Download Card */
+    /* Download Card & Version Select */
     .release-card {
       background: var(--bg-card);
       border: 1px solid var(--border-strong);
@@ -450,6 +448,7 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      flex-wrap: wrap;
     }
 
     .release-tag {
@@ -465,6 +464,36 @@
     .release-info p {
       color: var(--text-secondary);
       font-size: 14px;
+    }
+
+    .release-meta {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .version-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .version-select {
+      background: #11151d;
+      color: var(--text-main);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .version-select:focus {
+      border-color: var(--primary);
     }
 
     /* Features Grid */
@@ -597,17 +626,18 @@
           <span></span><span></span>
         </div>
         <span>Roblox Hub</span>
-        <span class="brand-badge">v0.1.2</span>
+        <span class="brand-badge" id="navVersionBadge">v0.1.3</span>
       </a>
 
       <nav class="nav-links">
         <a href="#preview">Xem trước</a>
+        <a href="#download">Tải xuống</a>
         <a href="#features">Tính năng</a>
         <a href="#guide">Hướng dẫn</a>
         <a href="https://github.com/linhhq-vn/roblox-hub" target="_blank" rel="noopener">GitHub</a>
       </nav>
 
-      <a href="https://github.com/linhhq-vn/roblox-hub/releases/latest" target="_blank" rel="noopener" class="btn btn-primary" style="padding: 9px 16px; font-size: 13px;">
+      <a id="navDownloadBtn" href="https://github.com/linhhq-vn/roblox-hub/releases/latest" target="_blank" rel="noopener" class="btn btn-primary" style="padding: 9px 16px; font-size: 13px;">
         Tải xuống Windows
       </a>
     </div>
@@ -631,16 +661,16 @@
         </p>
 
         <div class="hero-actions">
-          <a href="https://github.com/linhhq-vn/roblox-hub/releases/latest" target="_blank" rel="noopener" class="btn btn-primary">
-            Tải Roblox Hub v0.1.2 (Windows 64-bit)
+          <a id="heroDownloadBtn" href="https://github.com/linhhq-vn/roblox-hub/releases/latest" target="_blank" rel="noopener" class="btn btn-primary">
+            Tải Roblox Hub v0.1.3 (Windows 64-bit)
           </a>
           <a href="https://github.com/linhhq-vn/roblox-hub" target="_blank" rel="noopener" class="btn btn-secondary">
             Xem mã nguồn trên GitHub
           </a>
         </div>
 
-        <div class="hero-meta">
-          Miễn phí • Mã nguồn mở • Không cần cài đặt thêm môi trường ngoài
+        <div class="hero-meta" id="heroMetaInfo">
+          Tự động đồng bộ phiên bản mới nhất từ GitHub Releases • Miễn phí & Mã nguồn mở
         </div>
 
         <!-- Khung mô phỏng tương tác trực tiếp -->
@@ -673,30 +703,36 @@
       </div>
     </section>
 
-    <!-- Khu vực tải bản phát hành -->
+    <!-- Khu vực tải bản phát hành (Tự động cập nhật từ GitHub API) -->
     <section class="block" id="download">
       <div class="container">
         <div class="section-head">
           <div class="section-eyebrow">Phát hành chính thức</div>
           <h2>Tải về từ GitHub Releases</h2>
-          <p>Phiên bản mới nhất được biên dịch trực tiếp từ mã nguồn Rust, tối ưu tốc độ mở cửa sổ và độ ổn định khi treo nhiều tài khoản.</p>
+          <p>Trang web tự động lấy danh sách phiên bản mới nhất trực tiếp từ GitHub Releases mỗi khi bạn phát hành bản cập nhật.</p>
         </div>
 
         <div class="release-card">
           <div class="release-info">
             <h3>
-              Roblox Hub v0.1.2
-              <span class="release-tag">Mới nhất</span>
+              <span id="releaseTitle">Roblox Hub v0.1.3</span>
+              <span class="release-tag" id="releaseBadge">Mới nhất</span>
             </h3>
-            <p>Hỗ trợ Windows 10 / Windows 11 (64-bit) • Tích hợp sẵn Multi-Instance Mutex Guard & Win32 Window Embedding.</p>
+            <p id="releaseDesc">Hỗ trợ Windows 10 / Windows 11 (64-bit) • Tích hợp sẵn Multi-Instance Mutex Guard & Win32 Window Embedding.</p>
+            <div class="release-meta" id="releaseAssetMeta">Đang đồng bộ thông tin tệp từ GitHub...</div>
           </div>
 
-          <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-            <a href="https://github.com/linhhq-vn/roblox-hub/releases/latest" target="_blank" rel="noopener" class="btn btn-primary">
-              Tải bản cài đặt / .exe
+          <div class="version-controls">
+            <select id="versionSelect" class="version-select" aria-label="Chọn phiên bản" onchange="onSelectVersion()">
+              <option value="latest">v0.1.3 (Mới nhất)</option>
+            </select>
+
+            <a id="cardDownloadBtn" href="https://github.com/linhhq-vn/roblox-hub/releases/latest" target="_blank" rel="noopener" class="btn btn-primary">
+              Tải xuống trực tiếp
             </a>
+
             <a href="https://github.com/linhhq-vn/roblox-hub/releases" target="_blank" rel="noopener" class="btn btn-secondary">
-              Tất cả phiên bản →
+              Tất cả bản phát hành →
             </a>
           </div>
         </div>
@@ -797,6 +833,95 @@
   </footer>
 
   <script>
+    // =========================================================
+    // 1. TỰ ĐỘNG ĐỒNG BỘ PHIÊN BẢN TỪ GITHUB RELEASES API
+    // =========================================================
+    const REPO_OWNER = 'linhhq-vn';
+    const REPO_NAME = 'roblox-hub';
+    let allReleases = [];
+
+    function formatBytes(bytes) {
+      if (!bytes) return '';
+      const mb = bytes / (1024 * 1024);
+      return mb >= 1 ? `${mb.toFixed(1)} MB` : `${(bytes / 1024).toFixed(0)} KB`;
+    }
+
+    function applyReleaseToUI(release, isLatest) {
+      if (!release) return;
+      const tag = release.tag_name || 'v0.1.3';
+      const assets = release.assets || [];
+      // Ưu tiên tìm file .exe hoặc .zip
+      const mainAsset =
+        assets.find(a => a.name.toLowerCase().endsWith('.exe')) ||
+        assets.find(a => a.name.toLowerCase().endsWith('.zip')) ||
+        assets[0];
+
+      const downloadUrl = mainAsset ? mainAsset.browser_download_url : release.html_url;
+      const sizeText = mainAsset ? ` (${formatBytes(mainAsset.size)})` : '';
+      const fileNameText = mainAsset ? `Tệp: ${mainAsset.name}${sizeText}` : `Bản phát hành ${tag}`;
+      const pubDate = release.published_at
+        ? new Date(release.published_at).toLocaleDateString('vi-VN')
+        : '';
+
+      document.getElementById('releaseTitle').textContent = `Roblox Hub ${tag}`;
+      document.getElementById('releaseBadge').textContent = isLatest ? 'Mới nhất' : 'Bản cũ';
+      document.getElementById('releaseBadge').style.display = 'inline-block';
+      document.getElementById('releaseAssetMeta').textContent =
+        `${fileNameText}${pubDate ? ' • Phát hành ngày ' + pubDate : ''}`;
+
+      const cardBtn = document.getElementById('cardDownloadBtn');
+      cardBtn.href = downloadUrl;
+      cardBtn.textContent = mainAsset ? `Tải ${mainAsset.name}` : `Tải ${tag}`;
+
+      if (isLatest) {
+        document.getElementById('navVersionBadge').textContent = tag;
+        document.getElementById('navDownloadBtn').href = downloadUrl;
+
+        const heroBtn = document.getElementById('heroDownloadBtn');
+        heroBtn.href = downloadUrl;
+        heroBtn.textContent = `Tải Roblox Hub ${tag} (Windows 64-bit)${sizeText}`;
+      }
+    }
+
+    async function loadGitHubReleases() {
+      try {
+        const res = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases`, {
+          headers: { 'Accept': 'application/vnd.github+json' }
+        });
+        if (!res.ok) throw new Error('GitHub API rate limit or error');
+        const releases = await res.json();
+        if (!Array.isArray(releases) || releases.length === 0) return;
+
+        allReleases = releases;
+        const select = document.getElementById('versionSelect');
+        select.innerHTML = '';
+
+        releases.forEach((rel, idx) => {
+          const opt = document.createElement('option');
+          opt.value = idx;
+          opt.textContent = idx === 0 ? `${rel.tag_name} (Mới nhất)` : rel.tag_name;
+          select.appendChild(opt);
+        });
+
+        applyReleaseToUI(releases[0], true);
+      } catch (err) {
+        document.getElementById('releaseAssetMeta').textContent =
+          'Bấm nút bên cạnh để tải bản phát hành mới nhất trực tiếp trên GitHub Releases.';
+      }
+    }
+
+    function onSelectVersion() {
+      const idx = parseInt(document.getElementById('versionSelect').value, 10);
+      if (!isNaN(idx) && allReleases[idx]) {
+        applyReleaseToUI(allReleases[idx], idx === 0);
+      }
+    }
+
+    loadGitHubReleases();
+
+    // =========================================================
+    // 2. KHUNG MÔ PHỎNG TƯƠNG TÁC TRỰC TIẾP
+    // =========================================================
     let demoCount = 2;
     let demoMode = 'auto';
     let demoRender = true;
