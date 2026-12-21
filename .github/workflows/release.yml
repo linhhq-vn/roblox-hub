@@ -1,0 +1,133 @@
+name: Release
+
+# Cách chạy:
+#  0) git push lên nhánh main: tự tính tag kế tiếp, tạo tag, build và đăng Release.
+#  1) Đẩy tag thủ công:  git tag v0.1.5 && git push origin v0.1.5
+#     -> build đúng phiên bản của tag, rồi tạo Release.
+#  2) Hoặc vào tab Actions > Release > "Run workflow":
+#     -> tự tính phiên bản kế tiếp từ tag mới nhất, tự tạo tag và Release.
+#
+# Quy tắc tăng phiên bản (khi chạy kiểu 2):
+#   v0.1.0 -> v0.1.1 -> ... -> v0.1.100 -> v0.2.0 -> v0.2.1 -> ...
+#   (patch đạt 100 thì phiên bản kế tiếp tăng minor và đưa patch về 0)
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - ".gitignore"
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Tính phiên bản
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.calc.outputs.tag }}
+      version: ${{ steps.calc.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tính tag và phiên bản
+        id: calc
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Tag '$TAG' không đúng dạng vMAJOR.MINOR.PATCH (ví dụ v0.1.5)"
+              exit 1
+            fi
+          else
+            git fetch --tags --force
+            LATEST="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -n1)"
+            if [ -z "$LATEST" ]; then
+              TAG="v0.1.0"
+            else
+              IFS=. read -r MAJOR MINOR PATCH <<< "${LATEST#v}"
+              if [ "$PATCH" -ge 100 ]; then
+                MINOR=$((MINOR + 1))
+                PATCH=0
+              else
+                PATCH=$((PATCH + 1))
+              fi
+              TAG="v${MAJOR}.${MINOR}.${PATCH}"
+            fi
+            echo "Tag mới nhất: ${LATEST:-<chưa có>} -> tag tiếp theo: $TAG"
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (Windows)
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Ghi phiên bản vào Cargo.toml
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i '0,/^version = ".*"/s//version = "${{ needs.version.outputs.version }}"/' Cargo.toml
+          grep -m1 '^version' Cargo.toml
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Đóng gói
+        shell: pwsh
+        run: |
+          $v = "${{ needs.version.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/release/roblox-hub.exe "dist/RobloxHub-v$v-windows-x64.exe"
+          Compress-Archive -Path target/release/roblox-hub.exe, README.md `
+            -DestinationPath "dist/RobloxHub-v$v-windows-x64.zip" -Force
+          Get-ChildItem dist | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)" | Out-File -Append -Encoding ascii dist/SHA256SUMS.txt
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Tạo Release
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Roblox Hub ${{ needs.version.outputs.tag }}
+          generate_release_notes: true
+          files: dist/*
