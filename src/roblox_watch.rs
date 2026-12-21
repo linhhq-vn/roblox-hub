@@ -116,6 +116,14 @@ fn fetch_name(url: &str) -> Option<String> {
     json_name(&String::from_utf8_lossy(&out.stdout))
 }
 
+/// Tên dự phòng theo universe ID (một mã chung cho mọi "biển" của game).
+fn known_name(universe: &str) -> Option<&'static str> {
+    match universe {
+        "994732206" => Some("Blox Fruits"),
+        _ => None,
+    }
+}
+
 fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>) {
     let mut name_of = |url: String| {
         if let Some(n) = names.get(&url) {
@@ -133,13 +141,18 @@ fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>)
             s.user = name_of(format!("https://users.roblox.com/v1/users/{id}"))
                 .map_or(format!("ID {id}"), |n| format!("@{n}"));
         }
-        let game = number_after(line, "universeid:")
-            .and_then(|id| {
+        let game = number_after(line, "universeid:").map_or_else(
+            || "(không lấy được tên)".into(),
+            |id| {
                 name_of(format!(
                     "https://games.roblox.com/v1/games?universeIds={id}"
                 ))
-            })
-            .unwrap_or_else(|| "(không lấy được tên)".into());
+                // Roblox ẩn tên một số game khi hỏi mà không đăng nhập.
+                .filter(|n| n != "[TITLE UNAVAILABLE]")
+                .or_else(|| known_name(id).map(String::from))
+                .unwrap_or_else(|| format!("Game ID {id}"))
+            },
+        );
         s.in_game = true;
         log_event(&format!(
             "{} đã vào game: {game} | place {} | Server: {}",

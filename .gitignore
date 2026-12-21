@@ -3,3 +3,5 @@ roblox-hub-theme.txt
 roblox-hub-crash.log
 roblox-hub.log
 version tag.md
+*.exe
+*.ini

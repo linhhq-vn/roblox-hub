@@ -4,6 +4,7 @@
 mod mutex_guard;
 mod roblox_watch;
 mod system_window;
+mod tray;
 
 use mutex_guard::RobloxMutexGuard;
 use std::cell::{Cell, RefCell};
@@ -552,6 +553,27 @@ unsafe fn draw_text(
     }
 }
 
+thread_local! {
+    /// Tỉ lệ thu nhỏ thanh công cụ và chữ khi cửa sổ hẹp.
+    static FIT: Cell<f32> = const { Cell::new(1.0) };
+}
+
+/// Có cửa sổ đã tách còn sống, hoặc đã trả hết ra.
+fn can_reembed(st: &HubState) -> bool {
+    (!st.auto_embed && st.embedded.is_empty())
+        || DETACHED.with(|d| {
+            d.borrow().iter().any(|h| unsafe {
+                windows::Win32::UI::WindowsAndMessaging::IsWindow(hwnd_of(*h)).as_bool()
+            })
+        })
+}
+
+fn reembed(st: &mut HubState) {
+    DETACHED.with(|d| d.borrow_mut().clear());
+    st.auto_embed = true;
+    st.status = "Đang nhúng lại các cửa sổ Roblox".into();
+}
+
 fn make_fonts(dpi: u32) {
     unsafe {
         for cell in [&FONT, &FONT_BOLD] {
@@ -560,7 +582,7 @@ fn make_fonts(dpi: u32) {
                 let _ = DeleteObject(HFONT(old as *mut c_void));
             }
         }
-        let height = -((10 * dpi as i32) / 72);
+        let height = -(((10 * dpi as i32) / 72) as f32 * FIT.get()).round() as i32;
         let mk = |weight: i32| {
             CreateFontW(
                 height,
@@ -738,6 +760,7 @@ fn button_label(st: &HubState, id: usize) -> String {
     match id {
         ID_LAUNCH => "+  Mở Roblox".into(),
         ID_AUTO => format!("Tự nhúng: {}", if st.auto_embed { "BẬT" } else { "TẮT" }),
+        ID_RELEASE if can_reembed(st) => "Nhúng lại".into(),
         ID_RELEASE => "Trả tất cả ra".into(),
         ID_MODE => format!("Kiểu: {}", if st.dock_mode { "NEO" } else { "NHÚNG" }),
         ID_RES => match st.render {
@@ -1282,7 +1305,20 @@ fn layout(st: &mut HubState) {
         let m = px(12);
         let gap = px(12);
 
-        // Hàng nút
+        // Hàng nút: tổng bề rộng cần có (chưa thu nhỏ), rồi co cho vừa cửa sổ.
+        let need: i32 = 24
+            + 228
+            + st.buttons
+                .iter()
+                .map(|b| b.w + 4 + if b.gap_before { 14 } else { 0 })
+                .sum::<i32>();
+        let fit = (rc.right as f32 / (need as f32 * s)).clamp(0.55, 1.0);
+        if (fit - FIT.get()).abs() > 0.005 {
+            FIT.set(fit);
+            make_fonts((s * 96.0).round() as u32);
+            system_window::refont();
+        }
+        let bx = |v: i32| (v as f32 * s * fit).floor() as i32;
         let by = px(11);
         let bh = bar_h - 2 * by - 1;
         let mut x = m;
@@ -1290,22 +1326,22 @@ fn layout(st: &mut HubState) {
             .buttons
             .iter()
             .skip_while(|b| b.gap_before == false || b.w != 60)
-            .map(|b| px(b.w) + px(if b.gap_before { 18 } else { 4 }))
+            .map(|b| bx(b.w) + bx(if b.gap_before { 18 } else { 4 }))
             .sum();
         for (n, b) in st.buttons.iter().enumerate() {
             if b.gap_before {
-                x += px(14);
+                x += bx(14);
                 if b.w == 60 {
-                    x = x.max(rc.right - m - right + px(14));
+                    x = x.max(rc.right - m - right + bx(14));
                 }
             }
-            let wpx = px(b.w);
+            let wpx = bx(b.w);
             let _ = MoveWindow(b.hwnd, x, by, wpx, bh, true);
-            x += wpx + px(4);
+            x += wpx + bx(4);
             if n == 0 {
                 // Ô ID game nằm ngay sau nút Mở Roblox.
-                system_window::place_game_box(x + px(4), by, px(220), bh);
-                x += px(228);
+                system_window::place_game_box(x + bx(4), by, bx(220), bh);
+                x += bx(228);
             }
         }
 
@@ -3213,6 +3249,7 @@ fn launch_roblox() -> Result<(), String> {
 
 // ───────────────────────────── Cửa sổ chính ─────────────────────────────
 fn on_create(hwnd: HWND, already_existed: bool) {
+    tray::add(hwnd);
     unsafe {
         let instance = GetModuleHandleW(None).unwrap_or_default();
         let dpi = GetDpiForWindow(hwnd).max(96);
@@ -3341,6 +3378,9 @@ fn on_create(hwnd: HWND, already_existed: bool) {
 
 unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
+        if tray::handle(hwnd, msg, lp) {
+            return LRESULT(0);
+        }
         match msg {
             WM_ERASEBKGND => LRESULT(1),
             WM_PAINT => {
@@ -3436,12 +3476,16 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                         }
                         ID_AUTO => {
                             st.auto_embed = !st.auto_embed;
+                            if st.auto_embed {
+                                DETACHED.with(|d| d.borrow_mut().clear());
+                            }
                             st.status = if st.auto_embed {
                                 "Bật tự nhúng".into()
                             } else {
                                 "Tắt tự nhúng: cửa sổ Roblox mới sẽ mở riêng".into()
                             };
                         }
+                        ID_RELEASE if can_reembed(st) => reembed(st),
                         ID_RELEASE => {
                             st.auto_embed = false;
                             release_all(st);
@@ -3564,6 +3608,11 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 with_state(layout);
                 LRESULT(0)
             }
+            WM_CLOSE if tray::hide_instead_of_close() => {
+                vm_reset();
+                let _ = ShowWindow(hwnd, SW_HIDE);
+                LRESULT(0)
+            }
             WM_CLOSE => {
                 // Trả cửa sổ Roblox ra trước, nếu không chúng sẽ bị đóng cùng hub.
                 with_state(release_all);
@@ -3573,6 +3622,7 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 LRESULT(0)
             }
             WM_DESTROY => {
+                tray::remove(hwnd);
                 vm_restore_cursors();
                 let (mh, kh) = HOOKS.get();
                 for h in [mh, kh] {

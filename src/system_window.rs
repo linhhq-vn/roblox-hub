@@ -4,6 +4,8 @@ use std::cell::Cell;
 use windows::Win32::Graphics::Gdi as gdi;
 use windows::Win32::UI::WindowsAndMessaging as wm;
 
+use windows::Win32::UI::Input::KeyboardAndMouse as km;
+
 pub const ID_GAME_BOX: usize = 1022;
 const ID_FILTER: usize = 1023;
 const TABS: [&str; 4] = ["Tất cả", "Thông tin", "Cảnh báo", "Lỗi"];
@@ -14,11 +16,38 @@ thread_local! {
     static FILTER: Cell<isize> = const { Cell::new(0) };
     static OPEN: Cell<bool> = const { Cell::new(false) };
     static TAB: Cell<usize> = const { Cell::new(0) };
+    /// Dòng đang tô: (dòng bắt đầu kéo, dòng hiện tại).
+    static SEL: Cell<Option<(usize, usize)>> = const { Cell::new(None) };
+    static DRAG: Cell<bool> = const { Cell::new(false) };
+    static WHEEL: Cell<i32> = const { Cell::new(0) };
+    static FIRST: Cell<usize> = const { Cell::new(0) };
     static SCROLL: Cell<usize> = const { Cell::new(0) };
     static CLEARED: Cell<usize> = const { Cell::new(0) };
     static TEXT: RefCell<String> = const { RefCell::new(String::new()) };
     static FRAME: Cell<(i32, i32, i32, i32)> = const { Cell::new((0, 0, 0, 0)) };
     static EDIT_PROC: Cell<isize> = const { Cell::new(0) };
+}
+
+pub fn refont() {
+    for h in [GAME.get(), FILTER.get()] {
+        unsafe {
+            // WM_SETFONT
+            wm::SendMessageW(hwnd_of(h), 0x0030, WPARAM(FONT.get() as usize), LPARAM(1));
+        }
+    }
+}
+
+fn selected() -> Option<(usize, usize)> {
+    SEL.get().map(|(a, b)| (a.min(b), a.max(b)))
+}
+
+/// Dòng (trong danh sách đang lọc) nằm ở tọa độ y.
+fn line_at(panel: HWND, y: i32) -> Option<usize> {
+    let s = scale_of(panel);
+    let row = (20.0 * s) as i32;
+    let top = (38.0 * s) as i32;
+    let count = visible_lines().len();
+    (y >= top && count > 0).then(|| (FIRST.get() + ((y - top) / row) as usize).min(count - 1))
 }
 
 pub fn is_open() -> bool {
@@ -277,9 +306,12 @@ fn header(panel: HWND, width: i32) -> ([RECT; 4], [RECT; 3]) {
 fn paint(panel: HWND) {
     unsafe {
         let mut ps = gdi::PAINTSTRUCT::default();
-        let hdc = gdi::BeginPaint(panel, &mut ps);
+        let screen = gdi::BeginPaint(panel, &mut ps);
         let mut rc = RECT::default();
         let _ = wm::GetClientRect(panel, &mut rc);
+        let hdc = gdi::CreateCompatibleDC(screen);
+        let bmp = gdi::CreateCompatibleBitmap(screen, rc.right.max(1), rc.bottom.max(1));
+        let old = gdi::SelectObject(hdc, bmp);
         let s = scale_of(panel);
         let px = |v: i32| (v as f32 * s) as i32;
         fill(hdc, &rc, c_panel());
@@ -333,7 +365,18 @@ fn paint(panel: HWND) {
         SCROLL.set(scroll);
         let end = lines.len() - scroll;
         let mut y = px(38);
-        for line in &lines[end.saturating_sub(fit)..end] {
+        let first = end.saturating_sub(fit);
+        FIRST.set(first);
+        for (i, line) in lines[first..end].iter().enumerate() {
+            if selected().is_some_and(|(a, b)| (a..=b).contains(&(first + i))) {
+                let r = RECT {
+                    left: px(6),
+                    top: y,
+                    right: rc.right - px(6),
+                    bottom: y + row,
+                };
+                fill(hdc, &r, c_btn_down());
+            }
             let (time, msg) = line.split_once("] ").unwrap_or(("", line));
             let color = match level(line) {
                 3 => c_red(),
@@ -363,6 +406,10 @@ fn paint(panel: HWND) {
             draw_text(hdc, msg, &m, color, false, flags | gdi::DT_END_ELLIPSIS);
             y += row;
         }
+        let _ = gdi::BitBlt(screen, 0, 0, rc.right, rc.bottom, hdc, 0, 0, gdi::SRCCOPY);
+        gdi::SelectObject(hdc, old);
+        let _ = gdi::DeleteObject(bmp);
+        let _ = gdi::DeleteDC(hdc);
         let _ = gdi::EndPaint(panel, &ps);
     }
 }
@@ -370,8 +417,13 @@ fn paint(panel: HWND) {
 /// Chép các dòng đang hiện: đưa vào một ô EDIT ẩn rồi gửi WM_COPY.
 fn copy(panel: HWND) {
     unsafe {
+        let mut lines = visible_lines();
+        if let Some((a, b)) = selected().filter(|(_, b)| *b < lines.len()) {
+            lines = lines[a..=b].to_vec();
+        }
+        let text = lines.join("\r\n");
         // 0x4 = ES_MULTILINE
-        let tmp = child(panel, w!("EDIT"), &visible_lines().join("\r\n"), 0x4, 0);
+        let tmp = child(panel, w!("EDIT"), &text, 0x4, 0);
         // EM_SETSEL (chọn hết) rồi WM_COPY
         wm::SendMessageW(tmp, 0x00B1, WPARAM(0), LPARAM(-1));
         wm::SendMessageW(tmp, 0x0301, WPARAM(0), LPARAM(0));
@@ -406,19 +458,34 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             // EN_CHANGE của ô lọc
             wm::WM_COMMAND if wp.0 & 0xFFFF == ID_FILTER && wp.0 >> 16 == 0x300 => {
                 SCROLL.set(0);
+                SEL.set(None);
                 let _ = gdi::InvalidateRect(hwnd_of(FILTER.get()), None, true);
                 repaint();
             }
             wm::WM_CTLCOLOREDIT => return edit_colors(wp),
             wm::WM_MOUSEWHEEL => {
-                let up = ((wp.0 >> 16) as u16 as i16) > 0;
-                SCROLL.set(if up {
-                    SCROLL.get() + 3
-                } else {
-                    SCROLL.get().saturating_sub(3)
-                });
-                repaint();
+                // Cộng dồn: một nấc chuột (120) = 2 dòng, touchpad gửi số nhỏ thì đi từ từ.
+                let total = WHEEL.get() + ((wp.0 >> 16) as u16 as i16) as i32;
+                let lines = total / 60;
+                WHEEL.set(total % 60);
+                if lines != 0 {
+                    SCROLL.set(SCROLL.get().saturating_add_signed(lines as isize));
+                    repaint();
+                }
             }
+            wm::WM_MOUSEMOVE if DRAG.get() => {
+                let y = (lp.0 >> 16 & 0xFFFF) as i16 as i32;
+                if let (Some((start, _)), Some(i)) = (SEL.get(), line_at(hwnd, y)) {
+                    SEL.set(Some((start, i)));
+                    repaint();
+                }
+            }
+            wm::WM_LBUTTONUP => {
+                DRAG.set(false);
+                let _ = km::ReleaseCapture();
+            }
+            // Ctrl+C
+            wm::WM_KEYDOWN if wp.0 == 0x43 && km::GetKeyState(0x11) < 0 => copy(hwnd),
             wm::WM_LBUTTONDOWN => {
                 let (x, y) = (
                     (lp.0 & 0xFFFF) as i16 as i32,
@@ -430,16 +497,24 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 let hit = |r: &RECT| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
                 if let Some(i) = tabs.iter().position(hit) {
                     TAB.set(i);
+                    SEL.set(None);
                     SCROLL.set(0);
                     repaint();
                 } else if hit(&buttons[0]) {
                     copy(hwnd);
                 } else if hit(&buttons[1]) {
                     // Chỉ xóa khỏi khung đang xem, file log vẫn giữ nguyên.
+                    SEL.set(None);
                     CLEARED.set(TEXT.with(|t| t.borrow().lines().count()));
                     repaint();
                 } else if hit(&buttons[2]) {
                     toggle();
+                } else if let Some(i) = line_at(hwnd, y) {
+                    let _ = km::SetFocus(hwnd);
+                    km::SetCapture(hwnd);
+                    DRAG.set(true);
+                    SEL.set(Some((i, i)));
+                    repaint();
                 }
             }
             _ => return wm::DefWindowProcW(hwnd, msg, wp, lp),
