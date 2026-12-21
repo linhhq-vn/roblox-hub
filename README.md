@@ -72,38 +72,3 @@ cargo run --release
 ```
 
 File chạy nằm ở `target/release/roblox-hub.exe`. Nếu máy thiếu `rc.exe`, bản build vẫn chạy được, chỉ thiếu icon logo.
-
-## Phát hành phiên bản mới (GitHub Actions)
-
-Workflow nằm ở `.github/workflows/release.yml`. Có hai cách:
-
-**Cách 0: chỉ cần `git push`**
-
-Mỗi lần đẩy code lên nhánh `main` (trừ khi chỉ sửa file `.md`), workflow tự tính tag kế tiếp, tạo tag, build và đăng Release.
-
-**Cách 1: đẩy tag**
-
-```powershell
-git tag v0.1.5
-git push origin v0.1.5
-```
-
-GitHub build đúng phiên bản của tag, rồi tạo Release kèm file `.exe`, `.zip` và `SHA256SUMS.txt`.
-
-**Cách 2: tự tăng phiên bản**
-
-Vào tab **Actions**, chọn **Release**, bấm **Run workflow**. Workflow tự tìm tag mới nhất, tính tag kế tiếp, tạo tag, build và đăng Release. Quy tắc:
-
-```
-v0.1.0 → v0.1.1 → … → v0.1.99 → v0.1.100 → v0.2.0 → v0.2.1 → …
-```
-
-Khi số cuối đạt 100, phiên bản kế tiếp tăng số giữa và đưa số cuối về 0. Lần đầu chưa có tag nào thì bản đầu tiên là `v0.1.0`.
-
-Phiên bản được ghi vào `Cargo.toml` ngay lúc build và hiện trên thanh tiêu đề của hub (ví dụ `Roblox Hub v0.1.5`). File `Cargo.toml` trong repo không bị sửa.
-
-> Lưu ý: tag do workflow tự tạo bằng `GITHUB_TOKEN` không kích hoạt thêm workflow nào khác. Workflow này đã làm hết việc trong một lần chạy nên không bị ảnh hưởng.
-
-## Lưu ý
-
-Đây là dự án cá nhân, **không liên kết với Roblox Corporation**. Việc mở nhiều cửa sổ Roblox và chặn bàn phím/chuột ở mức hệ thống có thể trái điều khoản dịch vụ của Roblox hoặc bị phần mềm diệt virus cảnh báo nhầm. Bạn tự chịu trách nhiệm khi sử dụng.
