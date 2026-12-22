@@ -10,6 +10,23 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 
+/// Tài khoản (user id) -> game đang chơi, đọc từ log của Roblox.
+static GAMES: std::sync::Mutex<std::collections::BTreeMap<u64, String>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn games() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<u64, String>> {
+    GAMES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn game_of(user: u64) -> Option<String> {
+    games().get(&user).cloned()
+}
+
+/// Tài khoản đã đóng Roblox: bỏ tên game cũ (bị tắt ngang thì log không có dòng thoát).
+pub fn forget(user: u64) {
+    games().remove(&user);
+}
+
 const EXE: &str = "RobloxPlayerBeta.exe";
 
 /// PID của mọi RobloxPlayerBeta.exe đang chạy. None = không đọc được danh sách.
@@ -69,6 +86,7 @@ struct Session {
     job: String,
     place: String,
     user: String,
+    uid: u64,
     in_game: bool,
 }
 
@@ -138,6 +156,7 @@ fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>)
         s.place = place.to_string();
     } else if line.contains("Report game_join_loadtime") {
         if let Some(id) = number_after(line, "userid:") {
+            s.uid = id.parse().unwrap_or(0);
             s.user = name_of(format!("https://users.roblox.com/v1/users/{id}"))
                 .map_or(format!("ID {id}"), |n| format!("@{n}"));
         }
@@ -154,12 +173,14 @@ fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>)
             },
         );
         s.in_game = true;
+        games().insert(s.uid, game.clone());
         log_event(&format!(
             "{} đã vào game: {game} | place {} | Server: {}",
             s.user, s.place, s.job
         ));
     } else if s.in_game && is_leaving(line) {
         s.in_game = false;
+        games().remove(&s.uid);
         log_event(&format!("{} đã thoát game hoặc đổi phòng", s.user));
     }
 }

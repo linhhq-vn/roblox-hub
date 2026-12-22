@@ -49,7 +49,35 @@ pub fn hide_instead_of_close() -> bool {
     ADDED.get() && !QUIT.get()
 }
 
-fn show(hwnd: HWND) {
+/// Thoát hẳn (không chỉ ẩn xuống khay).
+pub fn quit(hwnd: HWND) {
+    QUIT.set(true);
+    unsafe {
+        wm::SendMessageW(hwnd, wm::WM_CLOSE, WPARAM(0), LPARAM(0));
+    }
+}
+
+/// Bong bóng thông báo, chỉ khi hub đang ẩn hoặc thu nhỏ.
+pub fn notify(main: HWND, text: &str) {
+    unsafe {
+        if !ADDED.get() || (wm::IsWindowVisible(main).as_bool() && !wm::IsIconic(main).as_bool()) {
+            return;
+        }
+        let mut d = data(main);
+        d.uFlags = sh::NIF_INFO;
+        d.dwInfoFlags = sh::NIIF_WARNING;
+        // Chừa ô cuối làm ký tự kết thúc.
+        for (to, from) in d.szInfo.iter_mut().take(255).zip(single::mask(text).encode_utf16()) {
+            *to = from;
+        }
+        for (to, from) in d.szInfoTitle.iter_mut().zip("Roblox Hub".encode_utf16()) {
+            *to = from;
+        }
+        let _ = sh::Shell_NotifyIconW(sh::NIM_MODIFY, &d);
+    }
+}
+
+pub fn show(hwnd: HWND) {
     unsafe {
         let cmd = if wm::IsIconic(hwnd).as_bool() {
             wm::SW_RESTORE
@@ -89,7 +117,8 @@ fn menu(hwnd: HWND) {
             true,
         );
         item(2, "Xem nhật ký", true);
-        item(3, "Mở thêm Roblox", true);
+        item(3, "Thêm tài khoản", true);
+        item(7, "Đóng tất cả Roblox", true);
         item(4, "Nhúng lại cửa sổ đã tách", true);
         line();
         item(
@@ -126,6 +155,7 @@ fn menu(hwnd: HWND) {
                 }
             }
             3 => {
+                show(hwnd);
                 wm::SendMessageW(hwnd, wm::WM_COMMAND, WPARAM(ID_LAUNCH), LPARAM(0));
             }
             4 => {
@@ -145,6 +175,17 @@ fn menu(hwnd: HWND) {
                     PCWSTR::null(),
                     wm::SW_SHOWNORMAL,
                 );
+            }
+            7 => {
+                let answer = wm::MessageBoxW(
+                    hwnd,
+                    w!("Đóng tất cả Roblox đang chạy? Game chưa lưu sẽ mất."),
+                    w!("Roblox Hub"),
+                    wm::MB_YESNO | wm::MB_ICONQUESTION,
+                );
+                if answer == wm::IDYES {
+                    kill_all_roblox();
+                }
             }
             6 => {
                 QUIT.set(true);

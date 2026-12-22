@@ -16,8 +16,8 @@ thread_local! {
     static FILTER: Cell<isize> = const { Cell::new(0) };
     static OPEN: Cell<bool> = const { Cell::new(false) };
     static TAB: Cell<usize> = const { Cell::new(0) };
-    /// Dòng đang tô: (dòng bắt đầu kéo, dòng hiện tại).
-    static SEL: Cell<Option<(usize, usize)>> = const { Cell::new(None) };
+    /// Đoạn đang tô: (chỗ bắt đầu kéo, chỗ hiện tại), mỗi chỗ là (dòng, ký tự).
+    static SEL: Cell<Option<(Pos, Pos)>> = const { Cell::new(None) };
     static DRAG: Cell<bool> = const { Cell::new(false) };
     static WHEEL: Cell<i32> = const { Cell::new(0) };
     static FIRST: Cell<usize> = const { Cell::new(0) };
@@ -26,6 +26,15 @@ thread_local! {
     static TEXT: RefCell<String> = const { RefCell::new(String::new()) };
     static FRAME: Cell<(i32, i32, i32, i32)> = const { Cell::new((0, 0, 0, 0)) };
     static EDIT_PROC: Cell<isize> = const { Cell::new(0) };
+}
+
+/// Đổi chủ đề: ô nhập và khung nhật ký là cửa sổ con nên phải tự bảo chúng vẽ lại.
+pub fn retheme() {
+    for h in [PANEL.get(), GAME.get(), FILTER.get()] {
+        unsafe {
+            let _ = gdi::InvalidateRect(hwnd_of(h), None, true);
+        }
+    }
 }
 
 pub fn refont() {
@@ -37,17 +46,74 @@ pub fn refont() {
     }
 }
 
-fn selected() -> Option<(usize, usize)> {
-    SEL.get().map(|(a, b)| (a.min(b), a.max(b)))
+type Pos = (usize, usize);
+
+/// Đoạn đang tô theo đúng thứ tự trước sau. Bấm mà không kéo thì coi như không tô.
+fn selected() -> Option<(Pos, Pos)> {
+    SEL.get()
+        .filter(|(a, b)| a != b)
+        .map(|(a, b)| (a.min(b), a.max(b)))
 }
 
-/// Dòng (trong danh sách đang lọc) nằm ở tọa độ y.
-fn line_at(panel: HWND, y: i32) -> Option<usize> {
+/// Tách dòng log thành giờ và nội dung.
+fn split_line(line: &str) -> (&str, &str) {
+    let (time, msg) = line.split_once("] ").unwrap_or(("", line));
+    (time.trim_start_matches('[').trim(), msg)
+}
+
+/// Chữ của một dòng đúng như khi chép ra: "giờ nội dung".
+fn line_chars(line: &str) -> Vec<char> {
+    let (time, msg) = split_line(line);
+    format!("{time} {msg}").chars().collect()
+}
+
+fn text_width(hdc: gdi::HDC, chars: &[char]) -> i32 {
+    let text: Vec<u16> = chars.iter().collect::<String>().encode_utf16().collect();
+    if text.is_empty() {
+        return 0;
+    }
+    let mut size = windows::Win32::Foundation::SIZE::default();
+    unsafe {
+        let _ = gdi::GetTextExtentPoint32W(hdc, &text, &mut size);
+    }
+    size.cx
+}
+
+/// Hoành độ của ký tự thứ `i`: giờ nằm ở cột trái, nội dung ở cột phải.
+fn column_x(hdc: gdi::HDC, s: f32, line: &str, i: usize) -> i32 {
+    let px = |v: i32| (v as f32 * s) as i32;
+    let chars = line_chars(line);
+    let time = split_line(line).0.chars().count();
+    let i = i.min(chars.len());
+    if i <= time {
+        px(14) + text_width(hdc, &chars[..i])
+    } else {
+        px(96) + text_width(hdc, &chars[time + 1..i])
+    }
+}
+
+/// Chỗ (dòng trong danh sách đang lọc, ký tự) gần điểm (x, y) nhất.
+fn pos_at(panel: HWND, x: i32, y: i32) -> Option<Pos> {
     let s = scale_of(panel);
     let row = (20.0 * s) as i32;
     let top = (38.0 * s) as i32;
-    let count = visible_lines().len();
-    (y >= top && count > 0).then(|| (FIRST.get() + ((y - top) / row) as usize).min(count - 1))
+    let lines = visible_lines();
+    if y < top || lines.is_empty() {
+        return None;
+    }
+    let i = (FIRST.get() + ((y - top) / row) as usize).min(lines.len() - 1);
+    let count = line_chars(&lines[i]).len();
+    let column = unsafe {
+        let hdc = gdi::GetDC(panel);
+        let old = gdi::SelectObject(hdc, gdi::HFONT(FONT.get() as *mut c_void));
+        let column = (0..=count)
+            .min_by_key(|&c| (column_x(hdc, s, &lines[i], c) - x).abs())
+            .unwrap_or(0);
+        gdi::SelectObject(hdc, old);
+        gdi::ReleaseDC(panel, hdc);
+        column
+    };
+    Some((i, column))
 }
 
 pub fn is_open() -> bool {
@@ -131,7 +197,7 @@ pub fn create(main: HWND) {
             ..Default::default()
         };
         wm::RegisterClassExW(&class);
-        // 0x80 = ES_AUTOHSCROLL, 0x00800000 = WS_BORDER
+        // 0x80 = ES_AUTOHSCROLL. Không dùng WS_BORDER: khung do hub tự vẽ.
         let id = ini_get("place_id").unwrap_or_default();
         let game = child(main, w!("EDIT"), &id, 0x80, ID_GAME_BOX);
         GAME.set(game.0 as isize);
@@ -139,7 +205,7 @@ pub fn create(main: HWND) {
         let _ = wm::ShowWindow(game, wm::SW_SHOWNA);
         let panel = child(main, w!("RobloxHubLog"), "", wm::WS_CLIPCHILDREN.0, 1024);
         PANEL.set(panel.0 as isize);
-        let filter = child(panel, w!("EDIT"), "", 0x80 | 0x0080_0000, ID_FILTER);
+        let filter = child(panel, w!("EDIT"), "", 0x80, ID_FILTER);
         FILTER.set(filter.0 as isize);
         add_hint(filter);
         let _ = wm::ShowWindow(filter, wm::SW_SHOWNA);
@@ -169,11 +235,43 @@ pub fn game_frame() -> RECT {
     }
 }
 
+/// Viền khung ô nhập: nổi màu khi đang gõ.
+fn border_of(edit: isize) -> COLORREF {
+    if unsafe { km::GetFocus() }.0 as isize == edit {
+        c_accent()
+    } else {
+        c_soft()
+    }
+}
+
+pub fn game_border() -> COLORREF {
+    border_of(GAME.get())
+}
+
+/// Khung tự vẽ quanh ô lọc, tính theo bề rộng khung nhật ký.
+fn filter_frame(panel: HWND, width: i32) -> RECT {
+    let s = scale_of(panel);
+    let px = |v: i32| (v as f32 * s) as i32;
+    RECT {
+        left: width - px(172) - px(190),
+        top: px(5),
+        right: width - px(172),
+        bottom: px(29),
+    }
+}
+
 /// EDIT có vẽ thêm chữ gợi ý khi trống (EM_SETCUEBANNER cần manifest nên không hiện).
 unsafe extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         let old = std::mem::transmute::<isize, wm::WNDPROC>(EDIT_PROC.get());
         let result = wm::CallWindowProcW(old, hwnd, msg, wp, lp);
+        // Được hoặc mất focus: vẽ lại cả chữ lẫn khung bao quanh.
+        if msg == wm::WM_SETFOCUS || msg == wm::WM_KILLFOCUS {
+            let _ = gdi::InvalidateRect(hwnd, None, true);
+            if let Ok(parent) = wm::GetParent(hwnd) {
+                let _ = gdi::InvalidateRect(parent, None, false);
+            }
+        }
         if msg == wm::WM_PAINT && wm::GetWindowTextLengthW(hwnd) == 0 {
             let hint = if hwnd.0 as isize == GAME.get() {
                 "Nhập ID hoặc link game"
@@ -358,6 +456,8 @@ fn paint(panel: HWND) {
         for (r, label) in buttons.iter().zip(["Chép", "Xóa", "✕"]) {
             draw_text(hdc, label, r, c_muted(), false, center);
         }
+        let frame = filter_frame(panel, rc.right);
+        round_box(hdc, &frame, px(8), c_btn(), border_of(FILTER.get()));
         let lines = visible_lines();
         let row = px(20);
         let fit = ((rc.bottom - px(40)) / row).max(1) as usize;
@@ -368,16 +468,7 @@ fn paint(panel: HWND) {
         let first = end.saturating_sub(fit);
         FIRST.set(first);
         for (i, line) in lines[first..end].iter().enumerate() {
-            if selected().is_some_and(|(a, b)| (a..=b).contains(&(first + i))) {
-                let r = RECT {
-                    left: px(6),
-                    top: y,
-                    right: rc.right - px(6),
-                    bottom: y + row,
-                };
-                fill(hdc, &r, c_btn_down());
-            }
-            let (time, msg) = line.split_once("] ").unwrap_or(("", line));
+            let (time, msg) = split_line(line);
             let color = match level(line) {
                 3 => c_red(),
                 2 => c_purple(),
@@ -390,20 +481,40 @@ fn paint(panel: HWND) {
                 right: px(94),
                 bottom: y + row,
             };
-            draw_text(
-                hdc,
-                time.trim_start_matches('[').trim(),
-                &t,
-                c_muted(),
-                false,
-                flags,
-            );
             let m = RECT {
                 left: px(96),
                 right: rc.right - px(10),
                 ..t
             };
+            draw_text(hdc, time, &t, c_muted(), false, flags);
             draw_text(hdc, msg, &m, color, false, flags | gdi::DT_END_ELLIPSIS);
+            let n = first + i;
+            if let Some((a, b)) = selected().filter(|(a, b)| (a.0..=b.0).contains(&n)) {
+                let font = gdi::SelectObject(hdc, gdi::HFONT(FONT.get() as *mut c_void));
+                let from = if n == a.0 { a.1 } else { 0 };
+                let to = if n == b.0 { b.1 } else { usize::MAX };
+                let r = RECT {
+                    left: column_x(hdc, s, line, from),
+                    top: y,
+                    right: column_x(hdc, s, line, to).min(rc.right - px(10)),
+                    bottom: y + row,
+                };
+                gdi::SelectObject(hdc, font);
+                // Tô nền xanh rồi vẽ lại chữ màu sáng, chỉ trong đoạn được chọn.
+                let saved = gdi::SaveDC(hdc);
+                gdi::IntersectClipRect(hdc, r.left, r.top, r.right, r.bottom);
+                fill(hdc, &r, c_accent());
+                draw_text(hdc, time, &t, c_on_accent(), false, flags);
+                draw_text(
+                    hdc,
+                    msg,
+                    &m,
+                    c_on_accent(),
+                    false,
+                    flags | gdi::DT_END_ELLIPSIS,
+                );
+                let _ = gdi::RestoreDC(hdc, saved);
+            }
             y += row;
         }
         let _ = gdi::BitBlt(screen, 0, 0, rc.right, rc.bottom, hdc, 0, 0, gdi::SRCCOPY);
@@ -417,11 +528,19 @@ fn paint(panel: HWND) {
 /// Chép các dòng đang hiện: đưa vào một ô EDIT ẩn rồi gửi WM_COPY.
 fn copy(panel: HWND) {
     unsafe {
-        let mut lines = visible_lines();
-        if let Some((a, b)) = selected().filter(|(_, b)| *b < lines.len()) {
-            lines = lines[a..=b].to_vec();
-        }
-        let text = lines.join("\r\n");
+        let lines = visible_lines();
+        let text = match selected().filter(|(_, b)| b.0 < lines.len()) {
+            Some((a, b)) => (a.0..=b.0)
+                .map(|n| {
+                    let chars = line_chars(&lines[n]);
+                    let from = if n == a.0 { a.1 } else { 0 }.min(chars.len());
+                    let to = if n == b.0 { b.1 } else { chars.len() }.min(chars.len());
+                    chars[from..to.max(from)].iter().collect::<String>()
+                })
+                .collect::<Vec<_>>()
+                .join("\r\n"),
+            None => lines.join("\r\n"),
+        };
         // 0x4 = ES_MULTILINE
         let tmp = child(panel, w!("EDIT"), &text, 0x4, 0);
         // EM_SETSEL (chọn hết) rồi WM_COPY
@@ -445,13 +564,13 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 let s = scale_of(hwnd);
                 let px = |v: i32| (v as f32 * s) as i32;
                 let width = (lp.0 & 0xFFFF) as i32;
-                let w = px(190);
+                let f = filter_frame(hwnd, width);
                 let _ = wm::MoveWindow(
                     hwnd_of(FILTER.get()),
-                    width - px(172) - w,
-                    px(6),
-                    w,
-                    px(22),
+                    f.left + px(8),
+                    f.top + px(3),
+                    f.right - f.left - px(16),
+                    px(18),
                     true,
                 );
             }
@@ -474,15 +593,27 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 }
             }
             wm::WM_MOUSEMOVE if DRAG.get() => {
+                let x = (lp.0 & 0xFFFF) as i16 as i32;
                 let y = (lp.0 >> 16 & 0xFFFF) as i16 as i32;
-                if let (Some((start, _)), Some(i)) = (SEL.get(), line_at(hwnd, y)) {
-                    SEL.set(Some((start, i)));
+                if let (Some((start, _)), Some(end)) = (SEL.get(), pos_at(hwnd, x, y)) {
+                    SEL.set(Some((start, end)));
                     repaint();
                 }
             }
             wm::WM_LBUTTONUP => {
                 DRAG.set(false);
                 let _ = km::ReleaseCapture();
+            }
+            // Con trỏ chữ I trên vùng dòng log.
+            wm::WM_SETCURSOR if wp.0 == hwnd.0 as usize => {
+                let mut p = windows::Win32::Foundation::POINT::default();
+                let _ = wm::GetCursorPos(&mut p);
+                let _ = gdi::ScreenToClient(hwnd, &mut p);
+                if p.y < (38.0 * scale_of(hwnd)) as i32 {
+                    return wm::DefWindowProcW(hwnd, msg, wp, lp);
+                }
+                wm::SetCursor(wm::LoadCursorW(None, wm::IDC_IBEAM).unwrap_or_default());
+                return LRESULT(1);
             }
             // Ctrl+C
             wm::WM_KEYDOWN if wp.0 == 0x43 && km::GetKeyState(0x11) < 0 => copy(hwnd),
@@ -509,11 +640,11 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     repaint();
                 } else if hit(&buttons[2]) {
                     toggle();
-                } else if let Some(i) = line_at(hwnd, y) {
+                } else if let Some(at) = pos_at(hwnd, x, y) {
                     let _ = km::SetFocus(hwnd);
                     km::SetCapture(hwnd);
                     DRAG.set(true);
-                    SEL.set(Some((i, i)));
+                    SEL.set(Some((at, at)));
                     repaint();
                 }
             }
