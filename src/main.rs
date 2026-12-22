@@ -39,6 +39,7 @@ use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, GetDpiForWindow,
     SetProcessDpiAwarenessContext,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_MOUSE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE,
     MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP,
@@ -1057,6 +1058,15 @@ fn slot_in_use(slot: HWND) -> bool {
     with_state_ref(|st| st.embedded.iter().any(|e| e.slot == idx)).unwrap_or(false)
 }
 
+fn set_hand_cursor() {
+    use windows::Win32::UI::WindowsAndMessaging::IDC_HAND;
+    unsafe {
+        if let Ok(c) = LoadCursorW(None, IDC_HAND) {
+            SetCursor(c);
+        }
+    }
+}
+
 unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
@@ -1237,6 +1247,23 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                     }
                 }
                 LRESULT(0)
+            }
+            // Rê vào nút "Tách" / "✕" thì hiện bàn tay.
+            WM_SETCURSOR => {
+                let mut p = POINT::default();
+                if slot_in_use(hwnd)
+                    && GetCursorPos(&mut p).is_ok()
+                    && ScreenToClient(hwnd, &mut p).as_bool()
+                {
+                    let mut rc = RECT::default();
+                    let _ = GetClientRect(hwnd, &mut rc);
+                    let (pop, close) = header_buttons(hwnd, rc.right);
+                    if point_in(&pop, p) || point_in(&close, p) {
+                        set_hand_cursor();
+                        return LRESULT(1);
+                    }
+                }
+                DefWindowProcW(hwnd, msg, wp, lp)
             }
             WM_MOUSEACTIVATE => LRESULT(3), // MA_NOACTIVATE
             WM_SETFOCUS => {
@@ -2284,8 +2311,109 @@ thread_local! {
     /// Hình đã dựng theo từng handle con trỏ. None = con trỏ trong suốt / không dựng được.
     static CURSORS: RefCell<std::collections::HashMap<isize, Option<CursorImg>>> =
         RefCell::new(std::collections::HashMap::new());
+    static CURSOR_SEEN: Cell<(isize, u32)> = const { Cell::new((0, 0)) };
     /// Handle của hình đang vẽ.
     static VM_SHAPE: Cell<isize> = const { Cell::new(0) };
+}
+
+/// Bề rộng thật của một con trỏ.
+fn cursor_width(cur: HCURSOR) -> i32 {
+    use windows::Win32::Graphics::Gdi::{BITMAP, GetObjectW};
+    unsafe {
+        let mut ii = ICONINFO::default();
+        if GetIconInfo(HICON(cur.0), &mut ii).is_err() {
+            return 0;
+        }
+        let bmp = if ii.hbmColor.is_invalid() {
+            ii.hbmMask
+        } else {
+            ii.hbmColor
+        };
+        let mut b = BITMAP::default();
+        let n = GetObjectW(
+            bmp,
+            std::mem::size_of::<BITMAP>() as i32,
+            Some(&mut b as *mut _ as *mut c_void),
+        );
+        if !ii.hbmMask.is_invalid() {
+            let _ = DeleteObject(ii.hbmMask);
+        }
+        if !ii.hbmColor.is_invalid() {
+            let _ = DeleteObject(ii.hbmColor);
+        }
+        if n > 0 { b.bmWidth.min(256) } else { 0 }
+    }
+}
+
+/// Đọc đúng file con trỏ người dùng đã chọn (HKCU\Control Panel\Cursors) và dựng hình từ file đó.
+fn user_cursor_image(id: u32) -> Option<CursorImg> {
+    use windows::Win32::System::Registry::RRF_RT_REG_SZ;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DestroyCursor, IMAGE_CURSOR, LR_LOADFROMFILE, LoadImageW,
+    };
+    let name = match id {
+        32512 => "Arrow",
+        32513 => "IBeam",
+        32514 => "Wait",
+        32515 => "Crosshair",
+        32516 => "UpArrow",
+        32642 => "SizeNWSE",
+        32643 => "SizeNESW",
+        32644 => "SizeWE",
+        32645 => "SizeNS",
+        32646 => "SizeAll",
+        32648 => "No",
+        32649 => "Hand",
+        32650 => "AppStarting",
+        _ => return None,
+    };
+    let key = wide_z("Control Panel\\Cursors");
+    let value = wide_z(name);
+    let mut path = [0u16; 520];
+    let mut bytes = std::mem::size_of_val(&path) as u32;
+    unsafe {
+        // REG_EXPAND_SZ (%SystemRoot%...) được Windows tự mở rộng.
+        if RegGetValueW(
+            HKEY_CURRENT_USER,
+            PCWSTR(key.as_ptr()),
+            PCWSTR(value.as_ptr()),
+            RRF_RT_REG_SZ,
+            None,
+            Some(path.as_mut_ptr() as *mut c_void),
+            Some(&mut bytes),
+        )
+        .is_err()
+            || path[0] == 0
+        {
+            return None;
+        }
+        let base_name = wide_z("CursorBaseSize");
+        let mut base = 32u32;
+        let mut n = 4u32;
+        let _ = RegGetValueW(
+            HKEY_CURRENT_USER,
+            PCWSTR(key.as_ptr()),
+            PCWSTR(base_name.as_ptr()),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut base as *mut u32 as *mut c_void),
+            Some(&mut n),
+        );
+        let size = (base.clamp(16, 256) * GetDpiForSystem().max(96) / 96) as i32;
+        let h = LoadImageW(
+            None,
+            PCWSTR(path.as_ptr()),
+            IMAGE_CURSOR,
+            size,
+            size,
+            LR_LOADFROMFILE,
+        )
+        .ok()?;
+        let cur = HCURSOR(h.0);
+        let img = build_cursor_image(cur);
+        let _ = DestroyCursor(cur);
+        img
+    }
 }
 
 /// Dựng hình một con trỏ (qua 2 lượt vẽ nền đen / nền trắng để tách alpha).
@@ -2301,7 +2429,8 @@ fn build_cursor_image(cur: HCURSOR) -> Option<CursorImg> {
         if !ii.hbmColor.is_invalid() {
             let _ = DeleteObject(ii.hbmColor);
         }
-        let size = GetSystemMetrics(SM_CXCURSOR).max(32);
+        // Con trỏ custom có thể to hơn cỡ mặc định: lấy cỡ thật để không bị cắt hình.
+        let size = cursor_width(cur).max(GetSystemMetrics(SM_CXCURSOR)).max(32);
         let screen = GetDC(HWND::default());
         let black = make_dib(screen, size);
         let white = make_dib(screen, size);
@@ -2356,7 +2485,17 @@ fn vm_build_cursor() -> bool {
         let Ok(cur) = (unsafe { LoadCursorW(None, PCWSTR(id as usize as *const u16)) }) else {
             continue;
         };
-        let img = build_cursor_image(cur);
+        // Ưu tiên file con trỏ của người dùng, không có thì lấy con trỏ Windows đang nạp.
+        let from_file = user_cursor_image(id);
+        log_event(&format!(
+            "Con trỏ {id}: {}",
+            if from_file.is_some() {
+                "lấy từ file của người dùng"
+            } else {
+                "lấy từ Windows"
+            }
+        ));
+        let img = from_file.or_else(|| build_cursor_image(cur));
         CURSORS.with(|c| c.borrow_mut().insert(cur.0 as isize, img));
         if id == 32512 {
             if let Some(img) = img {
@@ -2378,16 +2517,38 @@ fn vm_pick_cursor() -> bool {
         return false;
     }
     let handle = info.hCursor.0 as isize;
+    // Ghi log để chẩn đoán việc con trỏ không đổi hình (chỉ khi có thay đổi).
+    let seen = (handle, info.flags.0);
+    if CURSOR_SEEN.replace(seen) != seen {
+        log_event(&format!(
+            "Con trỏ: handle={handle:#x} flags={} ({})",
+            info.flags.0,
+            if CURSORS.with(|c| c.borrow().contains_key(&handle)) {
+                "đã biết"
+            } else {
+                "mới"
+            }
+        ));
+    }
+    // Chỉ dùng hình trong bộ con trỏ của người dùng. Handle lạ là con trỏ riêng của Roblox
+    // (mũi tên trắng mặc định) thì thay bằng mũi tên của người dùng.
+    // Con trỏ "đang chờ" (32514) và "đang khởi chạy" (32650) cũng thay bằng mũi tên:
+    // nhiều Roblox chạy nặng làm Windows báo bận liên tục.
+    let busy = [32514usize, 32650].iter().any(|&id| {
+        unsafe { LoadCursorW(None, PCWSTR(id as *const u16)) }.is_ok_and(|c| c.0 as isize == handle)
+    });
+    let handle = if !busy && CURSORS.with(|c| c.borrow().contains_key(&handle)) {
+        handle
+    } else {
+        match unsafe { LoadCursorW(None, PCWSTR(32512usize as *const u16)) } {
+            Ok(arrow) => arrow.0 as isize,
+            Err(_) => return false,
+        }
+    };
     if handle == VM_SHAPE.get() {
         return false;
     }
-    // Handle lạ = con trỏ riêng của Roblox, dựng hình lần đầu gặp.
-    let img = CURSORS.with(|c| {
-        *c.borrow_mut()
-            .entry(handle)
-            .or_insert_with(|| build_cursor_image(info.hCursor))
-    });
-    let Some(img) = img else {
+    let Some(img) = CURSORS.with(|c| c.borrow().get(&handle).copied().flatten()) else {
         return false;
     };
     use_cursor(handle, img);
@@ -2560,6 +2721,7 @@ fn vm_click_through(on: bool) {
 }
 
 fn vm_reset() {
+    vm_drag_clip(false);
     VM_ACTIVE.set(false);
     VM_WIN.set(0);
     vm_click_through(false);
@@ -2644,6 +2806,51 @@ fn poll_stage() {
     VM_WIN.set(target);
 }
 
+thread_local! {
+    /// Hub đang tự giới hạn con trỏ (trong lúc giữ chuột phải).
+    static VM_CLIPPED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Giữ chuột phải: nhốt con trỏ thật trong cửa sổ Roblox để không văng ra ngoài.
+/// Hook chạy trước khi Roblox nhận nút bấm, nên nếu Roblox tự khóa chuột thì lệnh của nó được ưu tiên.
+fn vm_drag_clip(on: bool) {
+    use windows::Win32::UI::WindowsAndMessaging::ClipCursor;
+    if !on {
+        if VM_CLIPPED.replace(false) {
+            unsafe {
+                let _ = ClipCursor(None);
+            }
+        }
+        return;
+    }
+    if !VM_ACTIVE.get() {
+        return;
+    }
+    let win = VM_WIN.get();
+    let Some((rw, rh)) =
+        with_state_ref(|st| st.embedded.iter().find(|e| e.hwnd == win).map(real_size)).flatten()
+    else {
+        return;
+    };
+    let (ox, oy) = stage_origin();
+    let rc = RECT {
+        left: ox,
+        top: oy,
+        right: ox + rw,
+        bottom: oy + rh,
+    };
+    unsafe {
+        VM_CLIPPED.set(ClipCursor(Some(&rc)).is_ok());
+    }
+}
+
+/// Game đang ghim con trỏ bằng ClipCursor (vùng cho phép chỉ còn vài pixel).
+fn game_pins_cursor() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetClipCursor;
+    let mut rc = RECT::default();
+    unsafe { GetClipCursor(&mut rc) }.is_ok() && rc.right - rc.left <= 16
+}
+
 /// Gọi từ hook chuột. Trả về true nếu nuốt sự kiện di chuyển (hub tự đặt con trỏ thật).
 fn vm_move(pt: POINT) -> bool {
     if VM_MODE.get() == 0 || VM_BUSY.get() {
@@ -2672,7 +2879,21 @@ fn vm_move(pt: POINT) -> bool {
         return false;
     };
 
-    // Game đang tự khóa/đặt lại chuột (Shift lock, kéo chuột phải xoay camera):
+    // Giữ chuột phải (xoay camera) hoặc game đang ghim chuột: cho chuyển động thật đi thẳng
+    // vào Roblox, KHÔNG gọi SetCursorPos, con trỏ giả đứng yên tại chỗ.
+    if VM_ACTIVE.get() && (BTN.get() & 0x02 != 0 || game_pins_cursor()) {
+        return false;
+    }
+
+    // Độ dời tính từ vị trí THẬT hiện tại của con trỏ (không phải vị trí hub đặt lần trước),
+    // nên lỡ mất một sự kiện hay Roblox tự dời chuột thì con trỏ giả cũng không nhảy.
+    let mut now = POINT::default();
+    if unsafe { GetCursorPos(&mut now) }.is_err() {
+        let (x, y) = VM_SYS.get();
+        now = POINT { x, y };
+    }
+
+    // Game đang tự đặt lại chuột (Shift lock):
     // không ép vị trí chuột thật nữa, để game tự đọc độ dời, tránh bị rung.
     let locked = VM_ACTIVE.get()
         && VM_LOCK_T
@@ -2680,11 +2901,10 @@ fn vm_move(pt: POINT) -> bool {
             .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(150));
     if locked {
         let (px, py) = VM_POS.get();
-        let (cx, cy) = VM_SYS.get();
-        let nx = (px + (pt.x - cx) as f64)
+        let nx = (px + (pt.x - now.x) as f64)
             .max(r.left as f64)
             .min((r.right - 1).max(r.left) as f64);
-        let ny = (py + (pt.y - cy) as f64)
+        let ny = (py + (pt.y - now.y) as f64)
             .max(r.top as f64)
             .min((r.bottom - 1).max(r.top) as f64);
         VM_POS.set((nx, ny));
@@ -2703,8 +2923,14 @@ fn vm_move(pt: POINT) -> bool {
         vm_attach_hide(win);
     } else {
         let (px, py) = VM_POS.get();
-        let (cx, cy) = VM_SYS.get();
-        VM_POS.set((px + (pt.x - cx) as f64, py + (pt.y - cy) as f64));
+        let mut nx = px + (pt.x - now.x) as f64;
+        let mut ny = py + (pt.y - now.y) as f64;
+        // Đang kéo (giữ chuột trái/giữa): không cho văng ra khỏi ô.
+        if BTN.get() & 0x11 != 0 {
+            nx = nx.clamp(r.left as f64, (r.right - 1).max(r.left) as f64);
+            ny = ny.clamp(r.top as f64, (r.bottom - 1).max(r.top) as f64);
+        }
+        VM_POS.set((nx, ny));
     }
 
     let (px, py) = VM_POS.get();
@@ -2986,6 +3212,11 @@ fn handle_mouse(msg: u32, pt: POINT, data: u32) -> bool {
         BTN.set(BTN.get() | bit);
     } else if is_up {
         BTN.set(BTN.get() & !bit);
+    }
+    if msg == WM_RBUTTONDOWN {
+        vm_drag_clip(true);
+    } else if msg == WM_RBUTTONUP {
+        vm_drag_clip(false);
     }
     let drag = DRAG.get();
     let mut swallow = false;
@@ -3466,6 +3697,15 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 if VM_ACTIVE.get() && VM_MODE.get() == 1 {
                     SetCursor(HCURSOR::default());
                     LRESULT(1)
+                } else if with_state_ref(|st| {
+                    st.buttons
+                        .iter()
+                        .any(|b| b.hwnd.0 as usize == wp.0 && IsWindowEnabled(b.hwnd).as_bool())
+                })
+                .unwrap_or(false)
+                {
+                    set_hand_cursor();
+                    LRESULT(1)
                 } else {
                     DefWindowProcW(hwnd, msg, wp, lp)
                 }
@@ -3754,6 +3994,13 @@ fn install_crash_log() {
 fn main() {
     install_crash_log();
     log_event("Hub khởi động");
+    // Hook chuột chạy trên tiến trình này: ưu tiên cao để không bị 5-9 cửa sổ Roblox làm trễ.
+    unsafe {
+        use windows::Win32::System::Threading::{
+            GetCurrentProcess, HIGH_PRIORITY_CLASS, SetPriorityClass,
+        };
+        let _ = SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+    }
     roblox_watch::start();
     // Mặc định KHÔNG giữ khóa: launcher hỗ trợ nhiều cửa sổ tự lo việc này.
     // Bật bằng nút "Khóa" trên hub (được nhớ trong roblox-hub.ini).
