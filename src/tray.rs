@@ -5,7 +5,7 @@ use windows::Win32::UI::Shell as sh;
 use windows::Win32::UI::WindowsAndMessaging as wm;
 
 /// Điền link trang tải (vd "https://github.com/ten/repo/releases"). Để trống thì mục này bị mờ.
-const GITHUB_URL: &str = "";
+const GITHUB_URL: &str = "https://github.com/linhhq-vn/roblox-hub/releases";
 const WM_TRAY: u32 = wm::WM_APP + 20;
 
 thread_local! {

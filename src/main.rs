@@ -465,7 +465,10 @@ fn set_lock(on: bool) -> Result<bool, String> {
 /// Trả về false nếu khóa đang bật nhưng Roblox khác vẫn giữ.
 fn retry_lock() -> bool {
     LOCK.with(|l| match l.borrow_mut().as_mut() {
-        Some(guard) => guard.claim_event().unwrap_or(false),
+        Some(guard) => guard.claim_event().unwrap_or_else(|e| {
+            log_event(&format!("Lỗi chiếm ROBLOX_singletonEvent: {e}"));
+            false
+        }),
         None => true,
     })
 }
@@ -3209,6 +3212,22 @@ fn roblox_exe() -> Option<std::path::PathBuf> {
         .max_by_key(|p| p.metadata().and_then(|m| m.modified()).ok())
 }
 
+/// Chờ ở luồng nền để ghi tiến trình vừa mở sống được bao lâu và thoát với mã nào.
+fn log_exit(mut child: std::process::Child) {
+    let start = Instant::now();
+    std::thread::spawn(move || {
+        let pid = child.id();
+        let result = match child.wait() {
+            Ok(status) => status.to_string(),
+            Err(e) => format!("không đọc được mã thoát: {e}"),
+        };
+        log_event(&format!(
+            "Tiến trình PID {pid} đã thoát sau {:.1} giây ({result})",
+            start.elapsed().as_secs_f32()
+        ));
+    });
+}
+
 fn launch_roblox() -> Result<(), String> {
     // place_id trong roblox-hub.ini: để trống thì chỉ mở Roblox, có số thì vào thẳng game đó.
     let place = ini_get("place_id").filter(|v| v.parse::<u64>().is_ok());
@@ -3220,9 +3239,20 @@ fn launch_roblox() -> Result<(), String> {
         if let Some(dir) = exe.parent() {
             cmd.current_dir(dir);
         }
+        log_event(&format!(
+            "Chuẩn bị mở: {} | link: {} | nút Khóa: {}",
+            exe.display(),
+            link.as_deref().unwrap_or("(không có)"),
+            if LOCK.with(|l| l.borrow().is_some()) {
+                "BẬT"
+            } else {
+                "TẮT"
+            }
+        ));
         match cmd.spawn() {
             Ok(child) => {
                 log_event(&format!("Mở Roblox bằng exe (PID {})", child.id()));
+                log_exit(child);
                 return Ok(());
             }
             Err(e) => log_event(&format!("Lỗi chạy {}: {e}", exe.display())),
