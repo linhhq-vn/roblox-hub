@@ -10,6 +10,7 @@ mod perf;
 mod single;
 mod mutex_guard;
 mod roblox_watch;
+mod settings;
 mod sidebar;
 mod system_window;
 mod tray;
@@ -115,7 +116,7 @@ const ID_RES: usize = 1005;
 const ID_HOVER: usize = 1006;
 const ID_SYNC: usize = 1007;
 const ID_VMOUSE: usize = 1008;
-const ID_THEME: usize = 1009;
+const ID_SETTINGS: usize = 1009;
 const ID_ACCOUNTS: usize = 1030;
 const ID_SOUND: usize = 1031;
 const ID_SYS: usize = 1021;
@@ -313,6 +314,7 @@ fn load_settings(st: &mut HubState) {
         0
     };
     st.hover = ini_get("hover").as_deref() != Some("0");
+    st.auto_embed = ini_get("tu_nhung").as_deref() != Some("0");
     st.pref = ini_get("luoi")
         .and_then(|v| v.parse::<usize>().ok())
         .filter(|i| *i < PRESETS.len());
@@ -352,49 +354,14 @@ fn apply_titlebar(hwnd: HWND) {
     }
 }
 
-fn theme_name() -> &'static str {
-    match THEME_MODE.get() {
-        1 => "Sáng",
-        2 => "Tối",
-        3 => "One Dark Pro",
-        _ => "Hệ thống",
-    }
-}
-
-/// Menu chọn chủ đề. Gọi ngoài with_state vì menu chạy vòng lặp tin nhắn riêng.
-fn theme_menu(hwnd: HWND) {
-    use windows::Win32::UI::WindowsAndMessaging as wm;
-    unsafe {
-        let Ok(menu) = wm::CreatePopupMenu() else {
-            return;
-        };
-        let items = [
-            (0u8, w!("Theo hệ thống (Auto)")),
-            (2, w!("Tối (Modern Dark)")),
-            (1, w!("Sáng (Modern Light)")),
-            (3, w!("One Dark Pro")),
-        ];
-        for (mode, text) in items {
-            let mark = if THEME_MODE.get() == mode {
-                wm::MF_CHECKED
-            } else {
-                wm::MF_UNCHECKED
-            };
-            let _ = wm::AppendMenuW(menu, wm::MF_STRING | mark, mode as usize + 1, text);
-        }
-        let mut pt = POINT::default();
-        let _ = GetCursorPos(&mut pt);
-        let picked = wm::TrackPopupMenu(menu, wm::TPM_RETURNCMD, pt.x, pt.y, 0, hwnd, None).0;
-        let _ = wm::DestroyMenu(menu);
-        if picked > 0 {
-            THEME_MODE.set(picked as u8 - 1);
-            resolve_theme();
-            save_theme();
-            apply_titlebar(hwnd);
-            with_state(layout);
-            system_window::retheme();
-        }
-    }
+/// Đổi chủ đề và áp dụng ngay. Gọi ngoài with_state.
+fn set_theme(hwnd: HWND, mode: u8) {
+    THEME_MODE.set(mode);
+    resolve_theme();
+    save_theme();
+    apply_titlebar(hwnd);
+    with_state(layout);
+    system_window::retheme();
 }
 
 // ───────────────────────────── State ─────────────────────────────
@@ -682,7 +649,7 @@ fn paint_main(hwnd: HWND) {
         })
         .unwrap_or_default();
         let mut groups: Vec<RECT> = Vec::new();
-        // Bỏ nút đầu (Mở Roblox) và nút cuối (Chủ đề): hai nút này đứng riêng.
+        // Bỏ nút đầu (Thêm tài khoản) và nút cuối (Cài đặt): hai nút này đứng riêng.
         for (h, first) in btns.iter().skip(1).take(btns.len().saturating_sub(2)) {
             let mut wr = RECT::default();
             let _ = GetWindowRect(HWND(*h as *mut c_void), &mut wr);
@@ -788,7 +755,7 @@ fn button_label(st: &HubState, id: usize) -> String {
             _ => "Chuột ảo: BẬT".into(),
         },
         ID_LOCK => format!("Khóa: {}", if st.lock { "BẬT" } else { "TẮT" }),
-        ID_THEME => format!("{}  ▾", theme_name()),
+        ID_SETTINGS => "Cài đặt".into(),
         ID_ACCOUNTS => "Tài khoản".to_string(),
         ID_SYS => ">_".into(),
         ID_GRID_AUTO => "Auto".into(),
@@ -849,7 +816,7 @@ fn draw_button(dis: &DRAWITEMSTRUCT) {
         let pressed = dis.itemState.0 & ODS_SELECTED.0 != 0;
         let grid = (ID_GRID_AUTO..=1015).contains(&id);
         let toggle = [ID_AUTO, ID_HOVER, ID_SOUND, ID_VMOUSE, ID_LOCK, ID_RES].contains(&id);
-        let parent = if id == ID_LAUNCH || id == ID_THEME {
+        let parent = if id == ID_LAUNCH || id == ID_SETTINGS {
             c_panel()
         } else {
             c_bg()
@@ -861,8 +828,6 @@ fn draw_button(dis: &DRAWITEMSTRUCT) {
             (c_accent(), c_on_accent(), c_accent())
         } else if grid {
             (parent, c_text(), parent)
-        } else if id == ID_THEME {
-            tint(c_purple())
         } else if toggle && on {
             tint(if id == ID_LOCK {
                 c_red()
@@ -897,6 +862,12 @@ fn draw_button(dis: &DRAWITEMSTRUCT) {
             };
             round_box(dis.hDC, &dot, d, fg, fg);
             text_rc.left = dot.right;
+        }
+        if id == ID_SETTINGS {
+            let left = r.left + (10.0 * s) as i32;
+            let right = left + (20.0 * s) as i32;
+            settings::icon(dis.hDC, "\u{E713}", RECT { left, right, ..r }, fg, (15.0 * s) as i32);
+            text_rc.left = right;
         }
         draw_text(
             dis.hDC,
@@ -1262,7 +1233,8 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                     };
                     let label = ACCOUNT_PIDS.with(|m| match m.borrow().get(&pid) {
                         Some(name) => name.clone(),
-                        None => format!("Roblox • PID {pid}"),
+                        None => roblox_watch::seen(pid)
+                            .map_or_else(|| format!("Roblox • PID {pid}"), |s| s.name),
                     });
                     if let Some(usage) = perf::usage(pid) {
                         // Đo bề rộng tên để đặt icon RAM ngay sau nó.
@@ -1570,7 +1542,7 @@ fn layout(st: &mut HubState) {
         let (cols, rows) = eff_grid(st.pref, needed);
         ensure_slots(st, (cols * rows) as usize);
         let side_w = if sidebar::is_open() {
-            px(320).min(rc.right / 2)
+            px(settings::sidebar_width()).min(rc.right / 2)
         } else {
             0
         };
@@ -1635,6 +1607,7 @@ fn layout(st: &mut HubState) {
             }
         }
         let _ = InvalidateRect(hwnd, None, false);
+        settings::repaint();
         for b in &st.buttons {
             let _ = InvalidateRect(b.hwnd, None, false);
         }
@@ -2272,6 +2245,7 @@ fn poll_hover() {
     if ZOOM.get() != 0
         || accounts::login_open()
         || notes::is_open()
+        || settings::is_open()
         || VM_GAP.get().is_some()
         || vm_suspended()
         || foreground_is_foreign()
@@ -3328,7 +3302,9 @@ fn poll_stage() {
     if VM_MODE.get() == 0 {
         return;
     }
-    let away = vm_suspended() || foreground_is_foreign() || accounts::login_open() || notes::is_open();
+    let away = vm_suspended() || foreground_is_foreign() || accounts::login_open()
+        || notes::is_open()
+        || settings::is_open();
     if away && !VM_AWAY.get() {
         let w = VM_WIN.get();
         if w != 0 {
@@ -4127,6 +4103,41 @@ fn load_account_pids() -> std::collections::HashMap<u32, String> {
         .collect()
 }
 
+/// Cửa sổ Roblox không do hub mở bằng tài khoản đã lưu.
+fn outside_pids() -> Vec<u32> {
+    let alive = roblox_watch::roblox_pids().unwrap_or_default();
+    let mut pids: Vec<u32> = ACCOUNT_PIDS.with(|m| {
+        let m = m.borrow();
+        alive.into_iter().filter(|p| !m.contains_key(p)).collect()
+    });
+    pids.sort();
+    pids
+}
+
+/// Mở Roblox bình thường để tự đăng nhập trong đó.
+fn open_roblox() -> Result<(), String> {
+    let exe = roblox_exe().ok_or("Không tìm thấy Roblox trên máy")?;
+    retry_lock();
+    let mut cmd = std::process::Command::new(&exe);
+    cmd.arg("--app");
+    if let Some(dir) = exe.parent() {
+        cmd.current_dir(dir);
+    }
+    cmd.spawn().map(drop).map_err(|e| format!("Lỗi mở Roblox: {e}"))
+}
+
+fn close_pid(pid: u32) -> bool {
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
+    unsafe {
+        let Ok(process) = OpenProcess(PROCESS_TERMINATE, false, pid) else {
+            return false;
+        };
+        let ok = TerminateProcess(process, 0).is_ok();
+        let _ = windows::Win32::Foundation::CloseHandle(process);
+        ok
+    }
+}
+
 /// Tên các tài khoản đang mở hoặc đang được mở.
 fn open_accounts() -> std::collections::HashSet<String> {
     let alive = roblox_watch::roblox_pids().unwrap_or_default();
@@ -4138,6 +4149,11 @@ fn open_accounts() -> std::collections::HashSet<String> {
             .map(|(_, name)| name.clone())
             .collect()
     });
+    // Acc đã lưu nhưng đang chơi ở cửa sổ mở bằng Roblox: tính là đang mở.
+    let uids: Vec<u64> = outside_pids().into_iter().filter_map(|p| roblox_watch::seen(p).map(|s| s.uid)).collect();
+    if !uids.is_empty() {
+        names.extend(accounts::list().into_iter().filter(|a| uids.contains(&a.id)).map(|a| a.name));
+    }
     PENDING.with(|p| {
         let mut p = p.borrow_mut();
         p.retain(|_, until| *until > now);
@@ -4153,7 +4169,6 @@ fn was_launched(name: &str) -> bool {
 
 /// Tắt tiến trình Roblox của các tài khoản này (chỉ những cửa sổ hub đã mở).
 fn close_accounts(names: &[String]) -> usize {
-    use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
     let alive = roblox_watch::roblox_pids().unwrap_or_default();
     let pids: Vec<u32> = ACCOUNT_PIDS.with(|m| {
         m.borrow()
@@ -4162,15 +4177,7 @@ fn close_accounts(names: &[String]) -> usize {
             .map(|(pid, _)| *pid)
             .collect()
     });
-    let mut closed = 0;
-    for pid in pids {
-        unsafe {
-            if let Ok(process) = OpenProcess(PROCESS_TERMINATE, false, pid) {
-                closed += TerminateProcess(process, 0).is_ok() as usize;
-                let _ = windows::Win32::Foundation::CloseHandle(process);
-            }
-        }
-    }
+    let closed = pids.into_iter().filter(|&p| close_pid(p)).count();
     if closed > 0 {
         vm_reset();
     }
@@ -4385,7 +4392,7 @@ fn on_create(hwnd: HWND, already_existed: bool) {
             (ID_GRID_FIRST + 3, 52, false),
             (ID_GRID_FIRST + 4, 52, false),
             (ID_SYS, 46, true),
-            (ID_THEME, 150, true),
+            (ID_SETTINGS, 120, true),
         ];
 
         let mut buttons = Vec::new();
@@ -4564,8 +4571,8 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                     sidebar::toggle();
                     return LRESULT(0);
                 }
-                if id == ID_THEME {
-                    theme_menu(hwnd);
+                if id == ID_SETTINGS {
+                    settings::open(hwnd);
                     return LRESULT(0);
                 }
                 with_state(|st| {
@@ -4575,6 +4582,7 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                             if st.auto_embed {
                                 DETACHED.with(|d| d.borrow_mut().clear());
                             }
+                            ini_set("tu_nhung", if st.auto_embed { "1" } else { "0" });
                             st.status = if st.auto_embed {
                                 "Bật tự nhúng".into()
                             } else {
@@ -4713,6 +4721,7 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 LRESULT(0)
             }
             WM_CLOSE if tray::hide_instead_of_close() => {
+                settings::close();
                 vm_reset();
                 let _ = ShowWindow(hwnd, SW_HIDE);
                 LRESULT(0)

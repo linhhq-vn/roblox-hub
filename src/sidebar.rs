@@ -21,17 +21,18 @@ const CARD_H: f32 = 96.0;
 enum Action {
     Close,
     Add,
-    Paste,
     OpenAll,
     Launch(u64),
     Login,
     Delete(u64),
     Edit(u64),
     PickGroup,
-    ToggleSaver,
-    ToggleRejoin,
-    ToggleAnon,
+    More,
     CloseAll,
+    OpenRoblox,
+    FoldHub,
+    FoldOutside,
+    Kill(u32),
     /// Nút mờ, không bấm được.
     Disabled,
 }
@@ -63,6 +64,7 @@ thread_local! {
     /// Nhóm đang lọc; rỗng = tất cả.
     static GROUP: RefCell<String> = const { RefCell::new(String::new()) };
     static STATES: RefCell<String> = const { RefCell::new(String::new()) };
+    static FOLD: Cell<(bool, bool)> = const { Cell::new((false, false)) };
     static TICKS: Cell<u32> = const { Cell::new(0) };
 }
 
@@ -74,7 +76,7 @@ pub fn is_open() -> bool {
     OPEN.get()
 }
 
-fn repaint() {
+pub fn repaint() {
     unsafe {
         let _ = gdi::InvalidateRect(panel(), None, false);
     }
@@ -294,6 +296,10 @@ fn check_running() {
         states += &state_of(&a, &p).0;
         states.push('\n');
     }
+    for pid in outside_pids() {
+        let seen = roblox_watch::seen(pid).unwrap_or_default();
+        states += &format!("{pid} {} {:?}\n", seen.name, seen.game);
+    }
     if STATES.with(|s| *s.borrow() != states) {
         STATES.with(|s| *s.borrow_mut() = states);
         repaint();
@@ -337,6 +343,9 @@ struct Layout {
     list_top: i32,
     buttons: Vec<(RECT, Action, &'static str)>,
     cards: Vec<(RECT, accounts::Account, Profile)>,
+    heads: Vec<(RECT, String)>,
+    outside: Vec<(RECT, u32)>,
+    content: i32,
 }
 
 fn build(hwnd: HWND) -> Layout {
@@ -363,52 +372,49 @@ fn build(hwnd: HWND) -> Layout {
     ));
     buttons.push((
         rect(pad + half + px(8.0), y, half, px(34.0)),
-        Action::OpenAll,
-        if GROUP.with(|g| g.borrow().is_empty()) {
-            "Mở tất cả"
-        } else {
-            "Mở nhóm"
-        },
+        Action::OpenRoblox,
+        "Mở Roblox",
     ));
+    // Hàng hai: ba nút hay dùng và "⋯" cho phần còn lại.
+    let all = GROUP.with(|g| g.borrow().is_empty());
+    let more = px(34.0);
+    let third = (inner - more - px(18.0)) / 3;
+    let row = [
+        (Action::OpenAll, if all { "Mở tất cả" } else { "Mở nhóm" }),
+        (Action::CloseAll, if all { "Đóng tất cả" } else { "Đóng nhóm" }),
+        (Action::PickGroup, "Nhóm ▾"),
+    ];
+    for (i, (action, label)) in row.into_iter().enumerate() {
+        let x = pad + i as i32 * (third + px(6.0));
+        buttons.push((rect(x, y + px(40.0), third, px(28.0)), action, label));
+    }
     buttons.push((
-        rect(pad, y + px(40.0), half, px(28.0)),
-        Action::PickGroup,
-        "Nhóm ▾",
+        rect(rc.right - pad - more, y + px(40.0), more, px(28.0)),
+        Action::More,
+        "⋯",
     ));
-    buttons.push((
-        rect(pad + half + px(8.0), y + px(40.0), half, px(28.0)),
-        Action::CloseAll,
-        if GROUP.with(|g| g.borrow().is_empty()) {
-            "Đóng tất cả"
-        } else {
-            "Đóng nhóm"
-        },
-    ));
-    buttons.push((
-        rect(pad + half + px(8.0), y + px(108.0), half, px(28.0)),
-        Action::Paste,
-        "Dán cookie",
-    ));
-    buttons.push((
-        rect(pad, y + px(74.0), half, px(28.0)),
-        Action::ToggleSaver,
-        if perf::saver() { "Tiết kiệm: BẬT" } else { "Tiết kiệm: TẮT" },
-    ));
-    buttons.push((
-        rect(pad + half + px(8.0), y + px(74.0), half, px(28.0)),
-        Action::ToggleRejoin,
-        if perf::rejoin() { "Tự vào lại: BẬT" } else { "Tự vào lại: TẮT" },
-    ));
-    buttons.push((
-        rect(pad, y + px(108.0), half, px(28.0)),
-        Action::ToggleAnon,
-        if single::anon() { "Ẩn danh: BẬT" } else { "Ẩn danh: TẮT" },
-    ));
-    let list_top = y + px(146.0);
+    let list_top = y + px(82.0);
     let mut cards = Vec::new();
-    let list = visible();
-    for (i, a) in list.into_iter().enumerate() {
-        let top = list_top + i as i32 * px(CARD_H + 8.0) - SCROLL.get();
+    let (fold_hub, fold_out) = FOLD.get();
+    let mut heads = Vec::new();
+    let mut at = list_top - SCROLL.get();
+    let mut head = |at: &mut i32, fold: bool, title: &str, count: usize, action: Action, buttons: &mut Vec<(RECT, Action, &'static str)>| {
+        let r = rect(pad, *at, inner, px(28.0));
+        if *at >= list_top {
+            buttons.push((r, action, ""));
+        }
+        let arrow = if fold { "▸" } else { "▾" };
+        heads.push((r, format!("{arrow}  {title} ({count})")));
+        *at += px(34.0);
+    };
+    let mut list = visible();
+    head(&mut at, fold_hub, "Tài khoản trong hub", list.len(), Action::FoldHub, &mut buttons);
+    if fold_hub {
+        list.clear();
+    }
+    for a in list {
+        let top = at;
+        at += px(CARD_H + 8.0);
         let card = rect(pad, top, inner, px(CARD_H));
         let profile = PROFILES.with(|p| p.borrow().get(&a.id).cloned().unwrap_or_default());
         // Thẻ cuộn khuất dưới các nút phía trên thì không bấm được.
@@ -434,7 +440,24 @@ fn build(hwnd: HWND) -> Layout {
         }
         cards.push((card, a, profile));
     }
+    let mut pids = outside_pids();
+    head(&mut at, fold_out, "Mở bằng Roblox", pids.len(), Action::FoldOutside, &mut buttons);
+    if fold_out {
+        pids.clear();
+    }
+    let mut outside = Vec::new();
+    for pid in pids {
+        let card = rect(pad, at, inner, px(CARD_H));
+        if at + px(20.0) >= list_top {
+            buttons.push((rect(card.right - px(58.0), at + px(64.0), px(50.0), px(26.0)), Action::Kill(pid), "Đóng"));
+        }
+        outside.push((card, pid));
+        at += px(CARD_H + 8.0);
+    }
     Layout {
+        heads,
+        outside,
+        content: at + SCROLL.get() - list_top,
         s,
         game,
         list_top,
@@ -545,6 +568,35 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
         draw_text_at(hdc, &text, line(45.0), c_text(), false, left);
     }
 
+    for &(card, pid) in &layout.outside {
+        round_box(hdc, &card, px(10.0), c_bg(), c_soft());
+        let seen = roblox_watch::seen(pid).unwrap_or_default();
+        let avatar = rect(card.left + px(10.0), card.top + px(12.0), px(48.0), px(48.0));
+        draw_image(hdc, seen.avatar.as_deref().filter(|_| !single::anon()), avatar, true);
+        let line = |y: f32| rect(card.left + px(68.0), card.top + px(y), card.right - card.left - px(132.0), px(18.0));
+        let name = if seen.name.is_empty() { format!("Roblox • PID {pid}") } else { single::mask(&seen.name) };
+        draw_text_at(hdc, &name, line(10.0), c_text(), true, left);
+        let game = match seen.game {
+            Some(game) => format!("Đang chơi: {game}"),
+            None => "Chưa vào game".into(),
+        };
+        draw_text_at(hdc, &game, line(32.0), c_muted(), false, left);
+        let slot = with_state_ref(|st| {
+            st.embedded.iter().find(|e| {
+                let mut p = 0;
+                unsafe { wm::GetWindowThreadProcessId(hwnd_of(e.hwnd), Some(&mut p)) };
+                p == pid
+            }).map(|e| e.slot)
+        })
+        .flatten();
+        let mut info = slot.map_or_else(String::new, |s| format!("Slot {:02}   ", s + 1));
+        info += &perf::usage(pid).unwrap_or_default();
+        draw_text_at(hdc, &info, line(54.0), c_muted(), false, left);
+    }
+    for (r, text) in &layout.heads {
+        draw_text_at(hdc, text, *r, c_text(), true, left);
+    }
+
     // Phần đầu vẽ sau để che thẻ đang cuộn lên.
     unsafe {
         fill(
@@ -604,20 +656,10 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
         left,
     );
 
-    if layout.cards.is_empty() {
-        let empty = rect(pad, layout.list_top, rc.right - 2 * pad, px(48.0));
-        draw_text_at(
-            hdc,
-            "Chưa có tài khoản nào",
-            empty,
-            c_muted(),
-            false,
-            center,
-        );
-    }
-
     for (r, action, label) in &layout.buttons {
-        // Nút trong thẻ nằm phía trên vùng danh sách thì đã bị che.
+        if matches!(action, Action::FoldHub | Action::FoldOutside) {
+            continue;
+        }
         let (bg, fg) = match action {
             Action::Add | Action::Launch(_) => (c_accent(), c_on_accent()),
             Action::Login => (c_btn(), c_red()),
@@ -663,6 +705,31 @@ fn usage_of(name: &str) -> Option<String> {
             .filter(|(_, n)| n.as_str() == name)
             .find_map(|(pid, _)| perf::usage(*pid))
     })
+}
+
+/// Menu "⋯": các việc ít dùng.
+fn more_menu(main: HWND) {
+    let picked = unsafe {
+        let Ok(menu) = wm::CreatePopupMenu() else {
+            return;
+        };
+        let _ = wm::AppendMenuW(menu, wm::MF_STRING, 1, w!("Dán cookie từ clipboard"));
+        let _ = wm::AppendMenuW(menu, wm::MF_STRING, 2, w!("Cài đặt…"));
+        let mut at = POINT::default();
+        let _ = wm::GetCursorPos(&mut at);
+        let _ = wm::SetForegroundWindow(main);
+        let picked = wm::TrackPopupMenu(menu, wm::TPM_RETURNCMD, at.x, at.y, 0, main, None).0;
+        let _ = wm::DestroyMenu(menu);
+        picked
+    };
+    match picked {
+        1 => match accounts::add_from_clipboard(main) {
+            Ok(()) => status("Đang kiểm tra cookie vừa dán…".into()),
+            Err(e) => status(e),
+        },
+        2 => settings::open(main),
+        _ => {}
+    }
 }
 
 /// Bảng chọn: lọc theo nhóm, hoặc đặt nhóm cho một tài khoản.
@@ -721,15 +788,33 @@ fn run(action: Action) {
     match action {
         Action::Disabled => {}
         Action::Close => toggle(),
+        Action::OpenRoblox => match open_roblox() {
+            Ok(()) => status("Đang mở Roblox…".into()),
+            Err(e) => status(e),
+        },
+        Action::FoldHub | Action::FoldOutside => {
+            let (mut a, mut b) = FOLD.get();
+            if matches!(action, Action::FoldHub) { a = !a } else { b = !b }
+            FOLD.set((a, b));
+            SCROLL.set(0);
+            repaint();
+        }
+        Action::Kill(pid) => {
+            let answer = unsafe {
+                wm::MessageBoxW(main, w!("Đóng cửa sổ Roblox này? Game chưa lưu sẽ mất."), w!("Roblox Hub"), wm::MB_YESNO | wm::MB_ICONQUESTION)
+            };
+            // Chỉ đóng khi PID vẫn là Roblox.
+            if answer == wm::IDYES && outside_pids().contains(&pid) && close_pid(pid) {
+                vm_reset();
+                status("Đã đóng 1 cửa sổ Roblox".into());
+            }
+        }
         Action::Add | Action::Login => {
             if let Err(e) = accounts::open_login(main) {
                 status(e);
             }
         }
-        Action::Paste => match accounts::add_from_clipboard(main) {
-            Ok(()) => status("Đang kiểm tra cookie vừa dán…".into()),
-            Err(e) => status(e),
-        },
+        Action::More => more_menu(main),
         Action::OpenAll => {
             let list: Vec<_> = visible()
                 .into_iter()
@@ -756,19 +841,6 @@ fn run(action: Action) {
             }
         }
         Action::PickGroup => pick_group(main),
-        Action::ToggleAnon => {
-            single::toggle_anon();
-            set_status("Đã đổi chế độ ẩn danh".into());
-            repaint();
-        }
-        Action::ToggleSaver => {
-            perf::toggle_saver();
-            repaint();
-        }
-        Action::ToggleRejoin => {
-            perf::toggle_rejoin();
-            repaint();
-        }
         Action::CloseAll => {
             let names: Vec<String> = visible().into_iter().map(|a| a.name).collect();
             let answer = unsafe {
@@ -850,12 +922,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             }
             wm::WM_MOUSEWHEEL => {
                 let delta = ((wp.0 >> 16) as u16 as i16) as i32;
-                let s = scale_of(hwnd);
-                let count = visible().len() as i32;
                 let mut rc = RECT::default();
                 let _ = wm::GetClientRect(hwnd, &mut rc);
-                let view = rc.bottom - build(hwnd).list_top;
-                let max = (count * ((CARD_H + 8.0) * s) as i32 - view).max(0);
+                let layout = build(hwnd);
+                let max = (layout.content - (rc.bottom - layout.list_top)).max(0);
                 SCROLL.set((SCROLL.get() - delta / 2).clamp(0, max));
                 repaint();
                 LRESULT(0)

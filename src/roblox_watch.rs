@@ -27,6 +27,73 @@ pub fn forget(user: u64) {
     games().remove(&user);
 }
 
+/// Người chơi của một cửa sổ (theo PID), đọc từ log.
+#[derive(Clone, Default, PartialEq)]
+pub struct Seen {
+    pub uid: u64,
+    pub name: String,
+    pub game: Option<String>,
+    pub avatar: Option<PathBuf>,
+}
+
+static SEEN: std::sync::Mutex<std::collections::BTreeMap<u32, Seen>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+pub fn seen(pid: u32) -> Option<Seen> {
+    SEEN.lock().unwrap_or_else(|e| e.into_inner()).get(&pid).cloned()
+}
+
+pub fn seen_names() -> Vec<String> {
+    let map = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    map.values().map(|s| s.name.clone()).filter(|n| !n.is_empty()).collect()
+}
+
+/// Giờ tạo tiến trình, cùng đơn vị (FILETIME) với giờ tạo file.
+fn started(pid: u32) -> Option<u64> {
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let [mut c, mut e, mut k, mut u] = [FILETIME::default(); 4];
+        let ok: bool = GetProcessTimes(p, &mut c, &mut e, &mut k, &mut u).is_ok();
+        let _ = CloseHandle(p);
+        ok.then(|| (c.dwHighDateTime as u64) << 32 | c.dwLowDateTime as u64)
+    }
+}
+
+/// File log này của tiến trình nào. Không chắc thì None.
+// shortcut: ghép theo giờ tạo; nếu hay trượt thì chuyển sang Restart Manager (hỏi ai đang giữ file).
+fn owner(log: &PathBuf, pids: &HashSet<u32>) -> Option<u32> {
+    use std::os::windows::fs::MetadataExt;
+    const SEC: u64 = 10_000_000;
+    let made = std::fs::metadata(log).ok()?.creation_time();
+    let starts: Vec<(u32, u64)> = pids.iter().filter_map(|&p| Some((p, started(p)?))).collect();
+    let (pid, at) = *starts
+        .iter()
+        .filter(|(_, at)| *at <= made + 2 * SEC && made <= *at + 30 * SEC)
+        .max_by_key(|(_, at)| *at)?;
+    let twin = starts.iter().any(|&(p, t)| p != pid && t.abs_diff(at) < 3 * SEC);
+    (!twin).then_some(pid)
+}
+
+fn avatar_of(uid: &str) -> Option<PathBuf> {
+    let file = std::env::temp_dir().join(format!("roblox-hub-{uid}.png"));
+    if !file.exists() {
+        let url = format!("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds={uid}&size=48x48&format=Png");
+        let image = fetch(&url, "imageUrl")?;
+        std::process::Command::new("curl.exe")
+            .args(["-s", "--max-time", "5", "-o"])
+            .arg(&file)
+            .arg(image)
+            .creation_flags(0x0800_0000)
+            .status()
+            .ok()?;
+    }
+    file.exists().then_some(file)
+}
+
 const EXE: &str = "RobloxPlayerBeta.exe";
 
 /// PID của mọi RobloxPlayerBeta.exe đang chạy. None = không đọc được danh sách.
@@ -88,6 +155,9 @@ struct Session {
     user: String,
     uid: u64,
     in_game: bool,
+    pid: Option<u32>,
+    /// Đang đọc lại log cũ: không ghi vào nhật ký.
+    quiet: bool,
 }
 
 /// Chữ số ngay sau `key`.
@@ -111,8 +181,8 @@ fn is_leaving(line: &str) -> bool {
 }
 
 /// Giá trị chuỗi của khóa "name" đầu tiên trong JSON.
-fn json_name(json: &str) -> Option<String> {
-    let mut chars = json.split_once("\"name\":\"")?.1.chars();
+fn json_str(json: &str, key: &str) -> Option<String> {
+    let mut chars = json.split_once(&format!("\"{key}\":\""))?.1.chars();
     let mut out = String::new();
     while let Some(c) = chars.next() {
         match c {
@@ -125,13 +195,13 @@ fn json_name(json: &str) -> Option<String> {
 }
 
 /// Hỏi API công khai của Roblox bằng curl.exe có sẵn trong Windows 10/11.
-fn fetch_name(url: &str) -> Option<String> {
+fn fetch(url: &str, key: &str) -> Option<String> {
     let out = std::process::Command::new("curl.exe")
         .args(["-s", "--max-time", "5", url])
         .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
         .output()
         .ok()?;
-    json_name(&String::from_utf8_lossy(&out.stdout))
+    json_str(&String::from_utf8_lossy(&out.stdout), key)
 }
 
 /// Tên dự phòng theo universe ID (một mã chung cho mọi "biển" của game).
@@ -147,7 +217,7 @@ fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>)
         if let Some(n) = names.get(&url) {
             return Some(n.clone());
         }
-        let n = fetch_name(&url)?;
+        let n = fetch(&url, "name")?;
         names.insert(url, n.clone());
         Some(n)
     };
@@ -174,6 +244,18 @@ fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>)
         );
         s.in_game = true;
         games().insert(s.uid, game.clone());
+        if let Some(pid) = s.pid {
+            let seen = Seen {
+                uid: s.uid,
+                name: s.user.trim_start_matches('@').to_string(),
+                game: Some(game.clone()),
+                avatar: avatar_of(&s.uid.to_string()),
+            };
+            SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(pid, seen);
+        }
+        if s.quiet {
+            return;
+        }
         log_event(&format!(
             "{} đã vào game: {game} | place {} | Server: {}",
             s.user, s.place, s.job
@@ -181,6 +263,14 @@ fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>)
     } else if s.in_game && is_leaving(line) {
         s.in_game = false;
         games().remove(&s.uid);
+        if let Some(pid) = s.pid
+            && let Some(v) = SEEN.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&pid)
+        {
+            v.game = None;
+        }
+        if s.quiet {
+            return;
+        }
         log_event(&format!("{} đã thoát game hoặc đổi phòng", s.user));
     }
 }
@@ -199,17 +289,15 @@ fn read_new(path: &PathBuf, offset: &mut u64) -> Option<String> {
 /// Chạy luồng nền, gọi một lần khi hub khởi động.
 pub fn start() {
     std::thread::spawn(|| {
-        // Bỏ qua nội dung đã có trước khi hub mở.
+        // Log cũ: chỉ đọc lại (im lặng) nếu cửa sổ của nó còn chạy.
+        let alive = roblox_pids().unwrap_or_default();
         let mut sessions: HashMap<PathBuf, Session> = player_logs()
             .into_iter()
             .map(|(p, len)| {
-                (
-                    p,
-                    Session {
-                        offset: len,
-                        ..Default::default()
-                    },
-                )
+                let pid = owner(&p, &alive);
+                let offset = if pid.is_some() { 0 } else { len };
+                let s = Session { offset, pid, quiet: pid.is_some(), ..Default::default() };
+                (p, s)
             })
             .collect();
         let mut names = HashMap::new();
@@ -222,6 +310,7 @@ pub fn start() {
                 for pid in now.difference(&running) {
                     log_event(&format!("Đã thấy {EXE} đang chạy (PID {pid})"));
                 }
+                SEEN.lock().unwrap_or_else(|e| e.into_inner()).retain(|p, _| now.contains(p));
                 running = now;
             }
             for (path, len) in player_logs() {
@@ -229,10 +318,14 @@ pub fn start() {
                 if len <= s.offset {
                     continue;
                 }
+                if s.pid.is_none() {
+                    s.pid = owner(&path, &running);
+                }
                 if let Some(text) = read_new(&path, &mut s.offset) {
                     for line in text.lines() {
                         handle_line(s, line, &mut names);
                     }
+                    s.quiet = false;
                 }
             }
             std::thread::sleep(Duration::from_secs(1));

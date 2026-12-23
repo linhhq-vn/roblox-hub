@@ -364,6 +364,10 @@ fn level(line: &str) -> usize {
 }
 
 fn visible_lines() -> Vec<String> {
+    super::single::mask_all(raw_lines())
+}
+
+fn raw_lines() -> Vec<String> {
     let needle = window_text(FILTER.get()).to_lowercase();
     let tab = TAB.get();
     TEXT.with(|t| {

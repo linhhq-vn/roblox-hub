@@ -80,14 +80,53 @@ pub fn toggle_anon() {
     ini_set("anon", if anon() { "0" } else { "1" });
 }
 
+/// Che mọi "@tên" trong một dòng.
+fn hide_handles(text: &str) -> String {
+    let mut out = String::new();
+    let mut hiding = false;
+    for c in text.chars() {
+        if hiding && (c.is_ascii_alphanumeric() || c == '_') {
+            continue;
+        }
+        hiding = c == '@';
+        out.push(c);
+        if hiding {
+            out.push_str("••••••");
+        }
+    }
+    out
+}
+
+#[test]
+fn hides_handles() {
+    assert_eq!(hide_handles("@Ab_1 đã vào"), "@•••••• đã vào");
+}
+
+fn secret_names() -> Vec<String> {
+    let mut names: Vec<String> = accounts::list().into_iter().map(|a| a.name).collect();
+    names.extend(roblox_watch::seen_names());
+    // Tên dài thay trước, để tên ngắn không cắt mất một phần.
+    names.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    names
+}
+
+/// Che cả khung nhật ký; chỉ đọc danh sách tên một lần.
+pub fn mask_all(lines: Vec<String>) -> Vec<String> {
+    if !anon() {
+        return lines;
+    }
+    let names = secret_names();
+    lines
+        .into_iter()
+        .map(|l| names.iter().fold(hide_handles(&l), |l, n| l.replace(n, "••••••")))
+        .collect()
+}
+
 /// Che tên tài khoản khi đang bật ẩn danh.
 pub fn mask(text: &str) -> String {
     let mut out = text.to_string();
     if anon() {
-        let mut names: Vec<String> = accounts::list().into_iter().map(|a| a.name).collect();
-        // Tên dài thay trước, để tên ngắn không cắt mất một phần.
-        names.sort_by_key(|n| std::cmp::Reverse(n.len()));
-        for n in names {
+        for n in secret_names() {
             out = out.replace(&n, "••••••");
         }
     }
