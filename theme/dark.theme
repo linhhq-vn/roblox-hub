@@ -1,7 +1,4 @@
-# Chủ đề "Tối". Màu viết dạng #RRGGBB. Dòng bắt đầu bằng # là ghi chú.
-# Lưu file là hub đổi màu ngay. Muốn tạo chủ đề mới: chép file này, đổi tên, rồi sửa.
-ten=Tối
-# sang hoặc toi: màu thanh tiêu đề của Windows, và bộ màu dùng cho dòng bị thiếu.
+ten=Dark
 kieu=toi
 
 # ── Màu chung ──

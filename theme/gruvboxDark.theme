@@ -1,0 +1,74 @@
+# Chủ đề "Gruvbox Dark". Màu viết dạng #RRGGBB. Dòng bắt đầu bằng # là ghi chú.
+# Lưu file là hub đổi màu ngay. Muốn tạo chủ đề mới: chép file này, đổi tên, rồi sửa.
+ten=Gruvbox Dark
+# sang hoặc toi: màu thanh tiêu đề của Windows, và bộ màu dùng cho dòng bị thiếu.
+kieu=toi
+
+# ── Màu chung ──
+# Nền chính của hub
+nen_hub=#282828
+# Nền thanh, bảng, hộp thoại
+nen_bang=#1d2021
+# Nền ô lưới
+nen_o=#32302f
+# Đường kẻ
+vien=#17191a
+# Viền ô nhập, công tắc tắt
+vien_mem=#504945
+# Chữ chính
+chu=#ebdbb2
+# Chữ phụ
+chu_phu=#a89984
+# Nền thẻ
+nen_the=#3c3836
+# Nền nút trên thanh công cụ, ô nhập
+nut=#3c3836
+# Nền nút trong sidebar và đầu ô
+nut_dam=#504945
+# Màu nhấn: nút chính, mục đang chọn
+mau_nhan=#fabd2f
+# Chữ nằm trên màu nhấn
+chu_tren_nhan=#1d2021
+# Viền nút đang chọn bằng phím
+vien_chon=#fabd2f
+# Công tắc đang bật trên thanh, chấm trạng thái
+xanh=#b8bb26
+# Cảnh báo
+do=#fb4934
+# Màu tím
+tim=#d3869b
+# Nền mục bị khóa
+nen_mo=#282828
+# Chữ mục bị khóa
+chu_mo=#665c54
+# Núm của công tắc gạt
+num_cong_tac=#ebdbb2
+
+# ── Màu riêng từng chỗ (không bắt buộc) ──
+# Bỏ dấu # đầu dòng để dùng. Không ghi thì lấy theo màu chung ở cuối dòng.
+# thanh_tren=#1d2021    (theo nen_bang)
+# thanh_trang_thai=#1d2021    (theo nen_bang)
+# sidebar=#1d2021    (theo nen_bang)
+# dau_o=#1d2021    (theo nen_bang)
+# the_tai_khoan=#3c3836    (theo nen_the)
+# nut_thanh_tren=#3c3836    (theo nut)
+# chu_nut_thanh_tren=#ebdbb2    (theo chu)
+# nut_render=#fabd2f    (theo mau_nhan)
+# nut_luoi_chon=#fabd2f    (theo mau_nhan)
+# chu_luoi_chon=#1d2021    (theo chu_tren_nhan)
+# nhan_slot=#fabd2f    (theo mau_nhan)
+# nut_o=#504945    (theo nut_dam)
+# chu_nut_o=#ebdbb2    (theo chu)
+# nut_mo_lai=#fb4934    (theo do)
+# chu_nut_mo_lai=#1d2021    (theo chu_tren_nhan)
+# nut_them_tai_khoan=#fabd2f    (theo mau_nhan)
+# chu_nut_them_tai_khoan=#1d2021    (theo chu_tren_nhan)
+# nut_mo=#fabd2f    (theo mau_nhan)
+# chu_nut_mo=#1d2021    (theo chu_tren_nhan)
+# nut_phu=#504945    (theo nut_dam)
+# chu_nut_phu=#ebdbb2    (theo chu)
+# chu_nut_dang_nhap_lai=#fb4934    (theo do)
+# nut_ban_moi=#fabd2f    (theo mau_nhan)
+# chu_nut_ban_moi=#1d2021    (theo chu_tren_nhan)
+# cong_tac_bat=#fabd2f    (theo mau_nhan)
+# cong_tac_tat=#504945    (theo vien_mem)
