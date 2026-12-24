@@ -1,0 +1,122 @@
+{
+  "thanh_tren": {
+    "nhung_lai": "Nhúng lại",
+    "tra_ra": "Trả tất cả ra",
+    "render": "Render",
+    "theo_o": "Theo ô",
+    "tai_khoan": "Tài khoản",
+    "luoi_tu_dong": "Auto"
+  },
+  "sidebar": {
+    "them": "+ Thêm tài khoản",
+    "mo_roblox": "Mở Roblox",
+    "mo_tat_ca": "Mở tất cả",
+    "dong_tat_ca": "Đóng tất cả",
+    "mo_loc": "Mở đã lọc",
+    "dong_loc": "Đóng đã lọc",
+    "mo_nhom": "Mở nhóm",
+    "dong_nhom": "Đóng nhóm",
+    "nhom": "Nhóm ▾",
+    "ngan_hub": "Tài khoản trong hub",
+    "ngan_ngoai": "Mở bằng Roblox",
+    "mo": "Mở",
+    "dang_mo": "Đang mở",
+    "dong": "Đóng",
+    "sua": "Sửa",
+    "xoa": "Xóa",
+    "dang_nhap_lai": "Đăng nhập lại"
+  },
+  "menu_them": [
+    { "ma": "cookie", "ten": "Dán cookie từ clipboard" },
+    { "ma": "cai_dat", "ten": "Cài đặt…" },
+    { "ma": "cung_server", "ten": "Vào cùng server ▸", "vach": true },
+    { "ma": "chup", "ten": "Chụp tất cả ô" },
+    { "ma": "hen_gio", "ten": "Hẹn giờ đóng Roblox ▸" },
+    { "ma": "thoi_gian", "ten": "Thời gian chơi…" },
+    { "ma": "luu_bo", "ten": "Lưu bộ làm việc đang mở…", "vach": true }
+  ],
+  "menu": {
+    "chua_ai": "Chưa có ai đang trong game",
+    "sau_gio": "Sau {} giờ",
+    "tat_hen": "Tắt hẹn giờ",
+    "mo_bo": "Mở bộ: {}",
+    "xoa_bo": "Xóa bộ làm việc ▸",
+    "tat_ca_tk": "Tất cả tài khoản",
+    "dat_nhom": "Đặt nhóm cho {} ▸",
+    "nhom_moi": "Nhóm mới…",
+    "bo_nhom": "Bỏ khỏi nhóm"
+  },
+  "cai_dat": {
+    "tieu_de": "Cài đặt",
+    "trang": [
+      "Chung",
+      "Giao diện",
+      "Nhật ký",
+      "Giám sát",
+      "Bảo mật"
+    ],
+    "chung": [
+      { "ma": "tu_nhung", "ten": "Tự nhúng", "mo_ta": "Cửa sổ Roblox mới tự vào ô" },
+      { "ma": "hover", "ten": "Hover", "mo_ta": "Ô đang rê chuột vào nhận phím" },
+      { "ma": "chuot_ao", "ten": "Chuột ảo", "mo_ta": "Dùng chuột trên cửa sổ thu nhỏ" },
+      { "ma": "am_theo_o", "ten": "Âm theo ô", "mo_ta": "Chỉ ô đang rê chuột có tiếng" },
+      { "ma": "khoa", "ten": "Khóa", "mo_ta": "Cho phép mở nhiều cửa sổ Roblox" },
+      { "ma": "tiet_kiem", "ten": "Tiết kiệm", "mo_ta": "Giảm tải cho máy khi mở nhiều cửa sổ" },
+      { "ma": "vao_lai", "ten": "Tự vào lại", "mo_ta": "Mở lại tài khoản khi bị văng" },
+      { "ma": "an_danh", "ten": "Ẩn danh", "mo_ta": "Che tên và ảnh tài khoản trong hub" }
+    ],
+    "chuot_ao_can_render": "Cần bật Render trên thanh công cụ trước",
+    "giao_dien": {
+      "chu_de": "Chủ đề: {}",
+      "chu_de_mo_ta": "Lấy từ các file trong thư mục theme",
+      "chon": "Chọn ▾",
+      "thu_muc": "Thư mục theme",
+      "thu_muc_mo_ta": "Sửa màu hoặc thêm chủ đề mới",
+      "mo": "Mở",
+      "sidebar": "Sidebar: {}",
+      "rong": [
+        [
+          "380",
+          "Vừa"
+        ],
+        [
+          "420",
+          "Rộng"
+        ],
+        [
+          "460",
+          "Rất rộng"
+        ]
+      ]
+    },
+    "nhat_ky": {
+      "khung": "Khung nhật ký",
+      "khung_mo_ta": "Hiện ở cuối cửa sổ hub",
+      "thu_muc": "Thư mục log",
+      "thu_muc_mo_ta": "Nơi chứa roblox-hub.log",
+      "mo": "Mở",
+      "xoa": "Xóa nhật ký",
+      "xoa_mo_ta": "Giữ lại roblox-hub-crash.log",
+      "nut_xoa": "Xóa"
+    },
+    "giam_sat": {
+      "khong_canh_bao": "Không cảnh báo RAM",
+      "canh_bao": "Cảnh báo khi một cửa sổ quá {} GB",
+      "ban_moi": "Báo bản mới",
+      "ban_moi_mo_ta": "Hỏi GitHub lúc mở hub và 6 giờ một lần"
+    },
+    "bao_mat": {
+      "ma_pin": "Mã PIN",
+      "dang_bat": "Đang bật: hỏi khi mở hub",
+      "chua_bat": "Chỉ ngăn người dùng chung máy bấm vào hub",
+      "doi": "Đổi",
+      "dat": "Đặt",
+      "tat_pin": "Tắt khóa PIN",
+      "tat_mo_ta": "Cần nhập PIN hiện tại",
+      "tat": "Tắt",
+      "khoa_ngay": "Khóa ngay",
+      "khoa_mo_ta": "Ẩn hub xuống khay",
+      "khoa": "Khóa"
+    }
+  }
+}

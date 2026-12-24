@@ -478,12 +478,12 @@ fn build(hwnd: HWND) -> Layout {
     buttons.push((
         rect(pad, y, half, px(36.0)),
         Action::Add,
-        "+ Thêm tài khoản",
+        labels::t("/sidebar/them"),
     ));
     buttons.push((
         rect(pad + half + px(8.0), y, half, px(36.0)),
         Action::OpenRoblox,
-        "Mở Roblox",
+        labels::t("/sidebar/mo_roblox"),
     ));
     // Hàng hai: ba nút hay dùng và "⋯" cho phần còn lại.
     let all = GROUP.with(|g| g.borrow().is_empty());
@@ -491,14 +491,14 @@ fn build(hwnd: HWND) -> Layout {
     let third = (inner - more - px(24.0)) / 3;
     let searching = SEARCH.with(|s| !s.borrow().trim().is_empty());
     let (open_label, close_label) = match (searching, all) {
-        (true, _) => ("Mở đã lọc", "Đóng đã lọc"),
-        (false, true) => ("Mở tất cả", "Đóng tất cả"),
-        (false, false) => ("Mở nhóm", "Đóng nhóm"),
+        (true, _) => (labels::t("/sidebar/mo_loc"), labels::t("/sidebar/dong_loc")),
+        (false, true) => (labels::t("/sidebar/mo_tat_ca"), labels::t("/sidebar/dong_tat_ca")),
+        (false, false) => (labels::t("/sidebar/mo_nhom"), labels::t("/sidebar/dong_nhom")),
     };
     let row = [
         (Action::OpenAll, open_label),
         (Action::CloseAll, close_label),
-        (Action::PickGroup, "Nhóm ▾"),
+        (Action::PickGroup, labels::t("/sidebar/nhom")),
     ];
     for (i, (action, label)) in row.into_iter().enumerate() {
         let x = pad + i as i32 * (third + px(8.0));
@@ -524,7 +524,7 @@ fn build(hwnd: HWND) -> Layout {
         *at += px(34.0);
     };
     let mut list = visible();
-    head(&mut at, fold_hub, "Tài khoản trong hub", list.len(), Action::FoldHub, &mut buttons);
+    head(&mut at, fold_hub, labels::t("/sidebar/ngan_hub"), list.len(), Action::FoldHub, &mut buttons);
     if fold_hub {
         list.clear();
     }
@@ -539,29 +539,29 @@ fn build(hwnd: HWND) -> Layout {
             let by = top + px(64.0);
             let x = card.left + px(68.0);
             if profile.expired {
-                buttons.push((rect(x, by, px(48.0), px(28.0)), Action::Disabled, "Mở"));
+                buttons.push((rect(x, by, px(48.0), px(28.0)), Action::Disabled, labels::t("/sidebar/mo")));
                 buttons.push((
                     rect(x + px(52.0), by, px(108.0), px(28.0)),
                     Action::Login,
-                    "Đăng nhập lại",
+                    labels::t("/sidebar/dang_nhap_lai"),
                 ));
             } else if RUNNING.with(|r| r.borrow().contains(&a.name)) {
-                buttons.push((rect(x, by, px(84.0), px(28.0)), Action::Disabled, "Đang mở"));
+                buttons.push((rect(x, by, px(84.0), px(28.0)), Action::Disabled, labels::t("/sidebar/dang_mo")));
                 // Chỉ cửa sổ do hub mở; cửa sổ mở bằng Roblox có nút Đóng ở ngăn dưới.
                 if has_hub_window(&a.name) {
-                    buttons.push((rect(x + px(92.0), by, px(56.0), px(28.0)), Action::CloseOne(a.id), "Đóng"));
+                    buttons.push((rect(x + px(92.0), by, px(56.0), px(28.0)), Action::CloseOne(a.id), labels::t("/sidebar/dong")));
                 }
             } else {
-                buttons.push((rect(x, by, px(60.0), px(28.0)), Action::Launch(a.id), "Mở"));
+                buttons.push((rect(x, by, px(60.0), px(28.0)), Action::Launch(a.id), labels::t("/sidebar/mo")));
             }
             let edit = rect(card.right - px(104.0), by, px(44.0), px(28.0));
-            buttons.push((edit, Action::Edit(a.id), "Sửa"));
-            buttons.push((delete, Action::Delete(a.id), "Xóa"));
+            buttons.push((edit, Action::Edit(a.id), labels::t("/sidebar/sua")));
+            buttons.push((delete, Action::Delete(a.id), labels::t("/sidebar/xoa")));
         }
         cards.push((card, a, profile));
     }
     let mut pids = outside_pids();
-    head(&mut at, fold_out, "Mở bằng Roblox", pids.len(), Action::FoldOutside, &mut buttons);
+    head(&mut at, fold_out, labels::t("/sidebar/ngan_ngoai"), pids.len(), Action::FoldOutside, &mut buttons);
     if fold_out {
         pids.clear();
     }
@@ -569,7 +569,7 @@ fn build(hwnd: HWND) -> Layout {
     for pid in pids {
         let card = rect(pad, at, inner, px(CARD_H));
         if at + px(20.0) >= list_top {
-            buttons.push((rect(card.right - px(58.0), at + px(64.0), px(50.0), px(28.0)), Action::Kill(pid), "Đóng"));
+            buttons.push((rect(card.right - px(58.0), at + px(64.0), px(50.0), px(28.0)), Action::Kill(pid), labels::t("/sidebar/dong")));
         }
         outside.push((card, pid));
         at += px(CARD_H + 8.0);
@@ -898,30 +898,39 @@ fn more_menu(main: HWND) {
         .map(|(i, s)| Item::new(300 + i, format!("Theo {} · {}", single::mask(&s.1), s.2.game)))
         .collect();
     if joins.is_empty() {
-        joins.push(Item::new(299, "Chưa có ai đang trong game"));
+        joins.push(Item::new(299, labels::t("/menu/chua_ai")));
     }
     let mut hours: Vec<Item> = [1, 2, 4]
         .iter()
-        .map(|&h| Item::new(400 + h, format!("Sau {h} giờ")))
+        .map(|&h| Item::new(400 + h, labels::t("/menu/sau_gio").replace("{}", &h.to_string())))
         .collect();
     if extra::timer_on() {
-        hours.push(Item { separated: true, ..Item::new(400, "Tắt hẹn giờ") });
+        hours.push(Item { separated: true, ..Item::new(400, labels::t("/menu/tat_hen")) });
     }
-    let mut items = vec![
-        Item::new(1, "Dán cookie từ clipboard"),
-        Item::new(2, "Cài đặt…"),
-        Item { separated: true, sub: joins, ..Item::new(5, "Vào cùng server ▸") },
-        Item::new(6, "Chụp tất cả ô"),
-        Item { sub: hours, ..Item::new(7, "Hẹn giờ đóng Roblox ▸") },
-        Item::new(8, "Thời gian chơi…"),
-        Item { separated: true, ..Item::new(3, "Lưu bộ làm việc đang mở…") },
-    ];
+    // Thứ tự, tên và vạch ngăn lấy từ ui.json; mã số và menu con gắn theo "ma".
+    let mut items: Vec<Item> = labels::list("/menu_them")
+        .iter()
+        .filter_map(|entry| {
+            let (id, sub) = match labels::field(entry, "ma") {
+                "cookie" => (1, Vec::new()),
+                "cai_dat" => (2, Vec::new()),
+                "cung_server" => (5, std::mem::take(&mut joins)),
+                "chup" => (6, Vec::new()),
+                "hen_gio" => (7, std::mem::take(&mut hours)),
+                "thoi_gian" => (8, Vec::new()),
+                "luu_bo" => (3, Vec::new()),
+                _ => return None,
+            };
+            let separated = entry["vach"].as_bool().unwrap_or(false);
+            Some(Item { separated, sub, ..Item::new(id, labels::field(entry, "ten")) })
+        })
+        .collect();
     for (i, set) in sets.iter().enumerate() {
-        items.push(Item::new(100 + i, format!("Mở bộ: {}", set.name)));
+        items.push(Item::new(100 + i, labels::t("/menu/mo_bo").replace("{}", &set.name)));
     }
     if !sets.is_empty() {
-        let remove = sets.iter().enumerate().map(|(i, s)| Item::new(200 + i, format!("Xóa: {}", s.name)));
-        items.push(Item { sub: remove.collect(), ..Item::new(4, "Xóa bộ làm việc ▸") });
+        let remove = sets.iter().enumerate().map(|(i, s)| Item::new(200 + i, format!("{}: {}", labels::t("/sidebar/xoa"), s.name)));
+        items.push(Item { sub: remove.collect(), ..Item::new(4, labels::t("/menu/xoa_bo")) });
     }
     let picked = drop_from(|a| matches!(a, Action::More), items);
     match picked {
@@ -959,12 +968,12 @@ fn pick_group(main: HWND) {
     let all = groups();
     let list = LIST.with(|l| l.borrow().clone());
     let now = GROUP.with(|g| g.borrow().clone());
-    let mut items = vec![Item { checked: now.is_empty(), ..Item::new(1, "Tất cả tài khoản") }];
+    let mut items = vec![Item { checked: now.is_empty(), ..Item::new(1, labels::t("/menu/tat_ca_tk")) }];
     for (i, g) in all.iter().enumerate() {
         items.push(Item { checked: *g == now, ..Item::new(2 + i, g.clone()) });
     }
     for (i, a) in list.iter().enumerate() {
-        let text = format!("Đặt nhóm cho {} ▸", single::mask(&a.name));
+        let text = labels::t("/menu/dat_nhom").replace("{}", &single::mask(&a.name));
         let sub = group_items(&note_of(a.id).group, &all, 10_000 + i * 1000);
         items.push(Item { separated: i == 0, sub, ..Item::new(1000 + i, text) });
     }
@@ -989,9 +998,9 @@ fn group_items(now: &str, all: &[String], base: usize) -> Vec<dropdown::Item> {
         .enumerate()
         .map(|(i, g)| Item { checked: g == now, ..Item::new(base + 10 + i, g.clone()) })
         .collect();
-    items.push(Item { separated: !all.is_empty(), ..Item::new(base + 1, "Nhóm mới…") });
+    items.push(Item { separated: !all.is_empty(), ..Item::new(base + 1, labels::t("/menu/nhom_moi")) });
     if !now.is_empty() {
-        items.push(Item::new(base + 2, "Bỏ khỏi nhóm"));
+        items.push(Item::new(base + 2, labels::t("/menu/bo_nhom")));
     }
     items
 }

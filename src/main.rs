@@ -2,6 +2,7 @@
 #![allow(dead_code, unused_imports)]
 
 mod accounts;
+mod labels;
 mod theme;
 mod pin;
 mod prompt;
@@ -725,12 +726,12 @@ fn button_label(st: &HubState, id: usize) -> String {
     match id {
         ID_LAUNCH => "+  Thêm tài khoản".into(),
         ID_AUTO => format!("Tự nhúng: {}", if st.auto_embed { "BẬT" } else { "TẮT" }),
-        ID_RELEASE if can_reembed(st) => "Nhúng lại".into(),
-        ID_RELEASE => "Trả tất cả ra".into(),
+        ID_RELEASE if can_reembed(st) => labels::t("/thanh_tren/nhung_lai").into(),
+        ID_RELEASE => labels::t("/thanh_tren/tra_ra").into(),
         ID_MODE => format!("Kiểu: {}", if st.dock_mode { "NEO" } else { "NHÚNG" }),
         ID_RES => match st.render {
-            None => "Render: Theo ô".into(),
-            Some((w, h)) => format!("Render: {w}×{h}"),
+            None => format!("{}: {}", labels::t("/thanh_tren/render"), labels::t("/thanh_tren/theo_o")),
+            Some((w, h)) => format!("{}: {w}×{h}", labels::t("/thanh_tren/render")),
         },
         ID_HOVER => format!("Hover: {}", if st.hover { "BẬT" } else { "TẮT" }),
         ID_SOUND => format!("Âm theo ô: {}", if audio::enabled() { "BẬT" } else { "TẮT" }),
@@ -741,9 +742,9 @@ fn button_label(st: &HubState, id: usize) -> String {
         },
         ID_LOCK => format!("Khóa: {}", if st.lock { "BẬT" } else { "TẮT" }),
         ID_SETTINGS => String::new(),
-        ID_ACCOUNTS => "Tài khoản".to_string(),
+        ID_ACCOUNTS => labels::t("/thanh_tren/tai_khoan").to_string(),
         ID_SYS => ">_".into(),
-        ID_GRID_AUTO => "Auto".into(),
+        ID_GRID_AUTO => labels::t("/thanh_tren/luoi_tu_dong").into(),
         _ => PRESETS
             .get(id.wrapping_sub(ID_GRID_FIRST))
             .map(|p| p.2.to_string())

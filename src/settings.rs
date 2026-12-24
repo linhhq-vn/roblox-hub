@@ -12,15 +12,14 @@ use windows::core::{PCWSTR, w};
 use super::theme::C;
 use super::*;
 
-const WIDTHS: [(i32, &str); 3] = [(380, "Vừa"), (420, "Rộng"), (460, "Rất rộng")];
+const WIDTHS: [i32; 3] = [380, 420, 460];
 const LIMITS: [u64; 6] = [0, 1024, 1536, 2048, 3072, 4096];
-const PAGES: [(&str, &str); 5] = [
-    ("\u{E713}", "Chung"),
-    ("\u{E790}", "Giao diện"),
-    ("\u{E7C3}", "Nhật ký"),
-    ("\u{E7BA}", "Giám sát"),
-    ("\u{E72E}", "Bảo mật"),
-];
+/// Biểu tượng từng trang; tên trang ở ui.json, cùng thứ tự.
+const PAGES: [&str; 5] = ["\u{E713}", "\u{E790}", "\u{E7C3}", "\u{E7BA}", "\u{E72E}"];
+
+fn page_name(i: usize) -> &'static str {
+    labels::list("/cai_dat/trang").get(i).and_then(|v| v.as_str()).unwrap_or("?")
+}
 
 #[derive(Clone, Copy)]
 enum Action {
@@ -62,7 +61,7 @@ pub fn is_open() -> bool {
 pub fn sidebar_width() -> i32 {
     ini_get("rong_sidebar")
         .and_then(|v| v.parse().ok())
-        .filter(|v| WIDTHS.iter().any(|(w, _)| w == v))
+        .filter(|v| WIDTHS.contains(v))
         .unwrap_or(380)
 }
 
@@ -115,7 +114,7 @@ pub fn open(owner: HWND) {
         let Ok(window) = wm::CreateWindowExW(
             wm::WINDOW_EX_STYLE(0),
             w!("RobloxHubSettings"),
-            w!("Cài đặt"),
+            PCWSTR(wide_z(labels::t("/cai_dat/tieu_de")).as_ptr()),
             style,
             (at.left + at.right - w) / 2,
             (at.top + at.bottom - h) / 2,
@@ -184,21 +183,28 @@ fn rows(s: f32) -> Vec<Row> {
                 (st.auto_embed, st.hover, st.vmouse > 0, st.lock, st.render.is_some())
             })
             .unwrap_or_default();
-            let vm_sub = if render {
-                "Dùng chuột trên cửa sổ thu nhỏ"
-            } else {
-                "Cần bật Render trên thanh công cụ trước"
-            };
-            vec![
-                (Action::Toolbar(ID_AUTO), "Tự nhúng".into(), "Cửa sổ Roblox mới tự vào ô", Kind::Switch(auto)),
-                (Action::Toolbar(ID_HOVER), "Hover".into(), "Ô đang rê chuột vào nhận phím", Kind::Switch(hover)),
-                (Action::Toolbar(ID_VMOUSE), "Chuột ảo".into(), vm_sub, Kind::Switch(vmouse)),
-                (Action::Toolbar(ID_SOUND), "Âm theo ô".into(), "Chỉ ô đang rê chuột có tiếng", Kind::Switch(audio::enabled())),
-                (Action::Toolbar(ID_LOCK), "Khóa".into(), "Cho phép mở nhiều cửa sổ Roblox", Kind::Switch(lock)),
-                (Action::Saver, "Tiết kiệm".into(), "Giảm tải cho máy khi mở nhiều cửa sổ", Kind::Switch(perf::saver())),
-                (Action::Rejoin, "Tự vào lại".into(), "Mở lại tài khoản khi bị văng", Kind::Switch(perf::rejoin())),
-                (Action::Anon, "Ẩn danh".into(), "Che tên và ảnh tài khoản trong hub", Kind::Switch(single::anon())),
-            ]
+            labels::list("/cai_dat/chung")
+                .iter()
+                .filter_map(|entry| {
+                    let (action, on) = match labels::field(entry, "ma") {
+                        "tu_nhung" => (Action::Toolbar(ID_AUTO), auto),
+                        "hover" => (Action::Toolbar(ID_HOVER), hover),
+                        "chuot_ao" => (Action::Toolbar(ID_VMOUSE), vmouse),
+                        "am_theo_o" => (Action::Toolbar(ID_SOUND), audio::enabled()),
+                        "khoa" => (Action::Toolbar(ID_LOCK), lock),
+                        "tiet_kiem" => (Action::Saver, perf::saver()),
+                        "vao_lai" => (Action::Rejoin, perf::rejoin()),
+                        "an_danh" => (Action::Anon, single::anon()),
+                        _ => return None,
+                    };
+                    let sub = if matches!(action, Action::Toolbar(ID_VMOUSE)) && !render {
+                        labels::t("/cai_dat/chuot_ao_can_render")
+                    } else {
+                        labels::field(entry, "mo_ta")
+                    };
+                    Some((action, labels::field(entry, "ten").into(), sub, Kind::Switch(on)))
+                })
+                .collect()
         }
         1 => {
             let name = theme::current();
@@ -207,12 +213,18 @@ fn rows(s: f32) -> Vec<Row> {
                 .find(|t| t.0.eq_ignore_ascii_case(&name))
                 .map_or(name, |t| t.1);
             let mut v = vec![
-                (Action::ThemePick, format!("Chủ đề: {title}"), "Lấy từ các file trong thư mục theme", Kind::Button("Chọn ▾")),
-                (Action::ThemeFolder, "Thư mục theme".to_string(), "Sửa màu hoặc thêm chủ đề mới", Kind::Button("Mở")),
+                (Action::ThemePick, labels::t("/cai_dat/giao_dien/chu_de").replace("{}", &title), labels::t("/cai_dat/giao_dien/chu_de_mo_ta"), Kind::Button(labels::t("/cai_dat/giao_dien/chon"))),
+                (Action::ThemeFolder, labels::t("/cai_dat/giao_dien/thu_muc").to_string(), labels::t("/cai_dat/giao_dien/thu_muc_mo_ta"), Kind::Button(labels::t("/cai_dat/giao_dien/mo"))),
             ];
             let now = sidebar_width();
-            for (width, name) in WIDTHS {
-                let title = format!("Sidebar: {name} ({width})");
+            for width in WIDTHS {
+                let name = labels::list("/cai_dat/giao_dien/rong")
+                    .iter()
+                    .find(|r| r[0].as_str() == Some(width.to_string().as_str()))
+                    .and_then(|r| r[1].as_str())
+                    .unwrap_or("?");
+                let label = format!("{name} ({width})");
+                let title = labels::t("/cai_dat/giao_dien/sidebar").replace("{}", &label);
                 v.push((Action::Width(width), title, "", Kind::Radio(now == width)));
             }
             v
@@ -223,34 +235,34 @@ fn rows(s: f32) -> Vec<Row> {
                 .iter()
                 .map(|&mb| {
                     let title = if mb == 0 {
-                        "Không cảnh báo RAM".to_string()
+                        labels::t("/cai_dat/giam_sat/khong_canh_bao").to_string()
                     } else {
-                        format!("Cảnh báo khi một cửa sổ quá {} GB", mb as f32 / 1024.0)
+                        labels::t("/cai_dat/giam_sat/canh_bao").replace("{}", &(mb as f32 / 1024.0).to_string())
                     };
                     (Action::RamLimit(mb), title, "", Kind::Radio(now == mb))
                 })
                 .collect();
-            v.push((Action::Updates, "Báo bản mới".into(), "Hỏi GitHub lúc mở hub và 6 giờ một lần", Kind::Switch(update::enabled())));
+            v.push((Action::Updates, labels::t("/cai_dat/giam_sat/ban_moi").into(), labels::t("/cai_dat/giam_sat/ban_moi_mo_ta"), Kind::Switch(update::enabled())));
             v
         }
         4 => {
             let on = pin::enabled();
             let mut v = vec![(
                 Action::PinSet,
-                "Mã PIN".into(),
-                if on { "Đang bật: hỏi khi mở hub" } else { "Chỉ ngăn người dùng chung máy bấm vào hub" },
-                Kind::Button(if on { "Đổi" } else { "Đặt" }),
+                labels::t("/cai_dat/bao_mat/ma_pin").into(),
+                if on { labels::t("/cai_dat/bao_mat/dang_bat") } else { labels::t("/cai_dat/bao_mat/chua_bat") },
+                Kind::Button(if on { labels::t("/cai_dat/bao_mat/doi") } else { labels::t("/cai_dat/bao_mat/dat") }),
             )];
             if on {
-                v.push((Action::PinRemove, "Tắt khóa PIN".into(), "Cần nhập PIN hiện tại", Kind::Button("Tắt")));
-                v.push((Action::PinNow, "Khóa ngay".into(), "Ẩn hub xuống khay", Kind::Button("Khóa")));
+                v.push((Action::PinRemove, labels::t("/cai_dat/bao_mat/tat_pin").into(), labels::t("/cai_dat/bao_mat/tat_mo_ta"), Kind::Button(labels::t("/cai_dat/bao_mat/tat"))));
+                v.push((Action::PinNow, labels::t("/cai_dat/bao_mat/khoa_ngay").into(), labels::t("/cai_dat/bao_mat/khoa_mo_ta"), Kind::Button(labels::t("/cai_dat/bao_mat/khoa"))));
             }
             v
         }
         _ => vec![
-            (Action::LogPanel, "Khung nhật ký".into(), "Hiện ở cuối cửa sổ hub", Kind::Switch(system_window::is_open())),
-            (Action::LogFolder, "Thư mục log".into(), "Nơi chứa roblox-hub.log", Kind::Button("Mở")),
-            (Action::LogClear, "Xóa nhật ký".into(), "Giữ lại roblox-hub-crash.log", Kind::Button("Xóa")),
+            (Action::LogPanel, labels::t("/cai_dat/nhat_ky/khung").into(), labels::t("/cai_dat/nhat_ky/khung_mo_ta"), Kind::Switch(system_window::is_open())),
+            (Action::LogFolder, labels::t("/cai_dat/nhat_ky/thu_muc").into(), labels::t("/cai_dat/nhat_ky/thu_muc_mo_ta"), Kind::Button(labels::t("/cai_dat/nhat_ky/mo"))),
+            (Action::LogClear, labels::t("/cai_dat/nhat_ky/xoa").into(), labels::t("/cai_dat/nhat_ky/xoa_mo_ta"), Kind::Button(labels::t("/cai_dat/nhat_ky/nut_xoa"))),
         ],
     };
     let mut top = px(52.0);
@@ -260,7 +272,7 @@ fn rows(s: f32) -> Vec<Row> {
             let h = px(if sub.is_empty() { 40.0 } else { 48.0 });
             let rect = rect(px(182.0), top, px(442.0), h);
             // Nhóm độ rộng sidebar cách nhóm chủ đề xa hơn.
-            if matches!(action, Action::Width(w) if w == WIDTHS[0].0) {
+            if matches!(action, Action::Width(w) if w == WIDTHS[0]) {
                 top += px(12.0);
             }
             let rect = RECT { top, bottom: top + h, ..rect };
@@ -283,7 +295,8 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
     unsafe {
         fill(hdc, &rc, c_panel());
         fill(hdc, &RECT { right: px(166.0), ..rc }, c_bg());
-        for (i, (glyph, name)) in PAGES.iter().enumerate() {
+        for (i, glyph) in PAGES.iter().enumerate() {
+            let name = page_name(i);
             let r = menu_item(s, i);
             let on = PAGE.get() == i;
             let base = if on { c_btn_down() } else { c_bg() };
@@ -294,7 +307,7 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
             draw_text(hdc, name, &RECT { left: r.left + px(40.0), ..r }, color, on, left);
         }
         let head = rect(px(182.0), px(12.0), px(442.0), px(32.0));
-        draw_text(hdc, PAGES[PAGE.get()].1, &head, c_text(), true, left);
+        draw_text(hdc, page_name(PAGE.get()), &head, c_text(), true, left);
 
         for row in rows(s) {
             let r = row.rect;

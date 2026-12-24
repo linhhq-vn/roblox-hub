@@ -20,6 +20,7 @@ on:
       - "src/**"
       - "assets/icon.ico"
       - "theme/**"
+      - "ui/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "build.rs"
