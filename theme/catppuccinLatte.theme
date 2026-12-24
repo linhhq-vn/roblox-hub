@@ -1,0 +1,74 @@
+# Chủ đề "Catppuccin Latte". Màu viết dạng #RRGGBB. Dòng bắt đầu bằng # là ghi chú.
+# Lưu file là hub đổi màu ngay. Muốn tạo chủ đề mới: chép file này, đổi tên, rồi sửa.
+ten=Catppuccin Latte
+# sang hoặc toi: màu thanh tiêu đề của Windows, và bộ màu dùng cho dòng bị thiếu.
+kieu=sang
+
+# ── Màu chung ──
+# Nền chính của hub
+nen_hub=#eff1f5
+# Nền thanh, bảng, hộp thoại
+nen_bang=#e6e9ef
+# Nền ô lưới
+nen_o=#f5f6fa
+# Đường kẻ
+vien=#ccd0da
+# Viền ô nhập, công tắc tắt
+vien_mem=#bcc0cc
+# Chữ chính
+chu=#4c4f69
+# Chữ phụ
+chu_phu=#6c6f85
+# Nền thẻ
+nen_the=#e6e9ef
+# Nền nút trên thanh công cụ, ô nhập
+nut=#dce0e8
+# Nền nút trong sidebar và đầu ô
+nut_dam=#ccd0da
+# Màu nhấn: nút chính, mục đang chọn
+mau_nhan=#1e66f5
+# Chữ nằm trên màu nhấn
+chu_tren_nhan=#ffffff
+# Viền nút đang chọn bằng phím
+vien_chon=#1e66f5
+# Công tắc đang bật trên thanh, chấm trạng thái
+xanh=#40a02b
+# Cảnh báo
+do=#d20f39
+# Màu tím
+tim=#8839ef
+# Nền mục bị khóa
+nen_mo=#eff1f5
+# Chữ mục bị khóa
+chu_mo=#9ca0b0
+# Núm của công tắc gạt
+num_cong_tac=#ffffff
+
+# ── Màu riêng từng chỗ (không bắt buộc) ──
+# Bỏ dấu # đầu dòng để dùng. Không ghi thì lấy theo màu chung ở cuối dòng.
+# thanh_tren=#e6e9ef    (theo nen_bang)
+# thanh_trang_thai=#e6e9ef    (theo nen_bang)
+# sidebar=#e6e9ef    (theo nen_bang)
+# dau_o=#e6e9ef    (theo nen_bang)
+# the_tai_khoan=#e6e9ef    (theo nen_the)
+# nut_thanh_tren=#dce0e8    (theo nut)
+# chu_nut_thanh_tren=#4c4f69    (theo chu)
+# nut_render=#1e66f5    (theo mau_nhan)
+# nut_luoi_chon=#1e66f5    (theo mau_nhan)
+# chu_luoi_chon=#ffffff    (theo chu_tren_nhan)
+# nhan_slot=#1e66f5    (theo mau_nhan)
+# nut_o=#ccd0da    (theo nut_dam)
+# chu_nut_o=#4c4f69    (theo chu)
+# nut_mo_lai=#d20f39    (theo do)
+# chu_nut_mo_lai=#ffffff    (theo chu_tren_nhan)
+# nut_them_tai_khoan=#1e66f5    (theo mau_nhan)
+# chu_nut_them_tai_khoan=#ffffff    (theo chu_tren_nhan)
+# nut_mo=#1e66f5    (theo mau_nhan)
+# chu_nut_mo=#ffffff    (theo chu_tren_nhan)
+# nut_phu=#ccd0da    (theo nut_dam)
+# chu_nut_phu=#4c4f69    (theo chu)
+# chu_nut_dang_nhap_lai=#d20f39    (theo do)
+# nut_ban_moi=#1e66f5    (theo mau_nhan)
+# chu_nut_ban_moi=#ffffff    (theo chu_tren_nhan)
+# cong_tac_bat=#1e66f5    (theo mau_nhan)
+# cong_tac_tat=#bcc0cc    (theo vien_mem)

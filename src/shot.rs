@@ -43,7 +43,7 @@ fn safe_name(name: &str) -> String {
     }
 }
 
-fn file_name() -> String {
+pub(crate) fn file_name() -> String {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetLocalTime(time: *mut [u16; 8]);
@@ -59,7 +59,20 @@ fn file_name() -> String {
 
 /// Bấm nút Chụp trên thanh tiêu đề ô.
 pub fn take(slot: HWND) {
-    let idx = unsafe { GetWindowLongPtrW(slot, GWLP_USERDATA) } as usize;
+    take_slot(unsafe { GetWindowLongPtrW(slot, GWLP_USERDATA) } as usize);
+}
+
+/// Chụp mọi ô đang có cửa sổ.
+pub fn take_all() {
+    let used: Vec<usize> =
+        with_state_ref(|st| st.embedded.iter().map(|e| e.slot).collect()).unwrap_or_default();
+    if used.is_empty() {
+        set_status("Chưa có ô nào để chụp".into());
+    }
+    used.into_iter().for_each(take_slot);
+}
+
+fn take_slot(idx: usize) {
     let Some(raw) =
         with_state_ref(|st| st.embedded.iter().find(|e| e.slot == idx).map(|e| e.hwnd)).flatten()
     else {

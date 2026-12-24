@@ -61,8 +61,12 @@ colors! {
 
 const COUNT: usize = KEYS.len();
 
-/// Danh sách do build.rs tạo từ thư mục theme/.
-const BUILT_IN: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/themes.rs"));
+const BUILT_IN: [(&str, &str); 4] = [
+    ("system", include_str!("../theme/system.theme")),
+    ("dark", include_str!("../theme/dark.theme")),
+    ("light", include_str!("../theme/light.theme")),
+    ("oneDark", include_str!("../theme/oneDark.theme")),
+];
 
 fn built_in(name: &str) -> Option<&'static str> {
     BUILT_IN.iter().find(|b| b.0.eq_ignore_ascii_case(name)).map(|b| b.1)
@@ -182,7 +186,7 @@ fn write_missing() {
         return;
     };
     let _ = std::fs::create_dir_all(dir);
-    for &(name, text) in BUILT_IN {
+    for (name, text) in BUILT_IN {
         if let Some(p) = path(name).filter(|p| !p.exists()) {
             let _ = std::fs::write(p, text);
         }

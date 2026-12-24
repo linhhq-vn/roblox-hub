@@ -19,6 +19,7 @@ on:
     paths:
       - "src/**"
       - "assets/icon.ico"
+      - "theme/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "build.rs"

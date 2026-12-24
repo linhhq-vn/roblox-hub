@@ -21,11 +21,13 @@ static CRASHED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 thread_local! {
     /// PID -> (thời gian CPU đã dùng, lúc đo, chữ hiển thị).
-    static USAGE: RefCell<HashMap<u32, (u64, Instant, String)>> = RefCell::new(HashMap::new());
+    static USAGE: RefCell<HashMap<u32, (u64, Instant, String, u64)>> = RefCell::new(HashMap::new());
     /// PID đang bị hạ ưu tiên.
     static SLOWED: RefCell<std::collections::HashSet<u32>> = RefCell::new(Default::default());
     static HISTORY: RefCell<HashMap<String, Vec<Instant>>> = RefCell::new(HashMap::new());
     static DUE: RefCell<Vec<(String, Instant)>> = const { RefCell::new(Vec::new()) };
+    /// PID đã vượt ngưỡng RAM.
+    static OVER: RefCell<std::collections::HashSet<u32>> = RefCell::new(Default::default());
     static TICK: Cell<u32> = const { Cell::new(0) };
 }
 
@@ -108,12 +110,13 @@ fn measure(pid: u32) {
     USAGE.with(|u| {
         let mut u = u.borrow_mut();
         // FILETIME tính bằng 100 ns.
-        let cpu = u.get(&pid).map_or(0.0, |(before, at, _)| {
+        let cpu = u.get(&pid).map_or(0.0, |(before, at, _, _)| {
             used.saturating_sub(*before) as f64 / 1e7 / now.duration_since(*at).as_secs_f64() / cores
                 * 100.0
         });
         let gb = memory.WorkingSetSize as f64 / (1u64 << 30) as f64;
-        u.insert(pid, (used, now, format!("{gb:.1} GB · {cpu:.0}%")));
+        let mb = memory.WorkingSetSize as u64 >> 20;
+        u.insert(pid, (used, now, format!("{gb:.1} GB · {cpu:.0}%"), mb));
     });
 }
 
@@ -214,6 +217,7 @@ pub fn tick() {
         for &w in &windows {
             measure(pid_of(w));
         }
+        check_memory(&shown);
         // Chỉ vẽ lại thanh tiêu đề ô.
         for slot in slots {
             let mut rc = RECT::default();
@@ -225,6 +229,113 @@ pub fn tick() {
         }
     }
     check_rejoin();
+}
+
+/// Ngưỡng cảnh báo RAM của một cửa sổ, tính bằng MB; 0 = tắt.
+pub fn limit_mb() -> u64 {
+    ini_get("canh_bao_ram").and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
+pub fn set_limit_mb(mb: u64) {
+    ini_set("canh_bao_ram", &mb.to_string());
+    let shown: Vec<u32> = with_state_ref(|st| st.embedded.iter().map(|e| pid_of(e.hwnd)).collect())
+        .unwrap_or_default();
+    check_memory(&shown);
+}
+
+/// Đã vượt thì phải xuống dưới 90% ngưỡng mới hết đỏ, để không nhấp nháy quanh ngưỡng.
+fn is_over(mb: u64, limit: u64, was: bool) -> bool {
+    limit > 0 && (mb > limit || (was && mb * 10 > limit * 9))
+}
+
+#[test]
+fn memory_threshold() {
+    assert!(is_over(2100, 2048, false));
+    assert!(is_over(1900, 2048, true));
+    assert!(!is_over(1900, 2048, false));
+    assert!(!is_over(9000, 0, true));
+}
+
+fn check_memory(shown: &[u32]) {
+    let limit = limit_mb();
+    let mut changed = false;
+    for &pid in shown {
+        let mb = USAGE.with(|u| u.borrow().get(&pid).map_or(0, |v| v.3));
+        let was = OVER.with(|o| o.borrow().contains(&pid));
+        let now = is_over(mb, limit, was);
+        if now == was {
+            continue;
+        }
+        changed = true;
+        OVER.with(|o| {
+            let mut o = o.borrow_mut();
+            if now {
+                o.insert(pid);
+            } else {
+                o.remove(&pid);
+            }
+        });
+        if now {
+            let name = ACCOUNT_PIDS
+                .with(|m| m.borrow().get(&pid).cloned())
+                .unwrap_or_else(|| format!("PID {pid}"));
+            let text = format!("{name}: Roblox dùng {:.1} GB RAM", mb as f32 / 1024.0);
+            log_event(&text);
+            tray::notify(hwnd_of(VM_MAIN.get()), &text);
+            set_status(text);
+        }
+    }
+    OVER.with(|o| o.borrow_mut().retain(|p| shown.contains(p)));
+    if changed {
+        with_state(layout);
+    }
+}
+
+pub fn slot_over(idx: usize) -> bool {
+    let pid = with_state_ref(|st| st.embedded.iter().find(|e| e.slot == idx).map(|e| pid_of(e.hwnd)))
+        .flatten();
+    pid.is_some_and(|p| OVER.with(|o| o.borrow().contains(&p)))
+}
+
+/// Nút "Mở lại" trên ô: đóng Roblox của ô đó rồi mở lại sau vài giây, vào đúng ô cũ.
+pub fn reopen(slot: windows::Win32::Foundation::HWND) {
+    use windows::Win32::UI::WindowsAndMessaging as wm;
+    let idx = unsafe { GetWindowLongPtrW(slot, GWLP_USERDATA) } as usize;
+    let Some(pid) = with_state_ref(|st| st.embedded.iter().find(|e| e.slot == idx).map(|e| pid_of(e.hwnd)))
+        .flatten()
+    else {
+        return;
+    };
+    let name = ACCOUNT_PIDS.with(|m| m.borrow().get(&pid).cloned());
+    if let Some(n) = &name
+        && !accounts::list().iter().any(|a| a.name == *n && sidebar::can_launch(a.id))
+    {
+        set_status(format!("{n}: cần đăng nhập lại hoặc xác minh, chưa đóng game"));
+        return;
+    }
+    let answer = unsafe {
+        wm::MessageBoxW(
+            hwnd_of(VM_MAIN.get()),
+            windows::core::w!("Đóng rồi mở lại Roblox ở ô này? Game chưa lưu sẽ mất."),
+            windows::core::w!("Roblox Hub"),
+            wm::MB_YESNO | wm::MB_ICONQUESTION,
+        )
+    };
+    // Trong lúc hỏi, Roblox có thể đã tự đóng.
+    let alive = roblox_watch::roblox_pids().is_some_and(|p| p.contains(&pid));
+    if answer != wm::IDYES || !alive || !close_pid(pid) {
+        return;
+    }
+    vm_reset();
+    if let Some(n) = &name {
+        workspace::want(n, idx);
+    }
+    // Tên rỗng = cửa sổ mở bằng Roblox.
+    DUE.with(|d| {
+        d.borrow_mut()
+            .push((name.unwrap_or_default(), Instant::now() + Duration::from_secs(3)))
+    });
+    set_status(format!("Đang mở lại Roblox ở Slot {:02}…", idx + 1));
 }
 
 fn check_rejoin() {
@@ -262,6 +373,11 @@ fn check_rejoin() {
     });
     if ready.is_empty() {
         return;
+    }
+    if ready.iter().any(|n: &String| n.is_empty())
+        && let Err(e) = open_roblox()
+    {
+        set_status(e);
     }
     let list: Vec<_> = accounts::list()
         .into_iter()

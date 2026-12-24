@@ -10,16 +10,74 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 
+#[derive(Clone, Default)]
+pub struct Playing {
+    pub game: String,
+    pub place: String,
+    /// Mã server (jobId).
+    pub job: String,
+    /// Lúc vào server, giây Unix, lấy từ dòng log.
+    pub since: Option<u64>,
+}
+
 /// Tài khoản (user id) -> game đang chơi, đọc từ log của Roblox.
-static GAMES: std::sync::Mutex<std::collections::BTreeMap<u64, String>> =
+static GAMES: std::sync::Mutex<std::collections::BTreeMap<u64, Playing>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-fn games() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<u64, String>> {
+fn games() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<u64, Playing>> {
     GAMES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 pub fn game_of(user: u64) -> Option<String> {
+    games().get(&user).map(|p| p.game.clone())
+}
+
+pub fn playing(user: u64) -> Option<Playing> {
     games().get(&user).cloned()
+}
+
+/// Đã ở trong server bao lâu, dạng để hiện trên thẻ.
+pub fn time_in_game(user: u64) -> Option<String> {
+    let since = games().get(&user)?.since?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    Some(duration_text(now.saturating_sub(since)))
+}
+
+pub fn duration_text(secs: u64) -> String {
+    match (secs / 3600, secs / 60 % 60) {
+        (0, m) => format!("{m} phút"),
+        (h, m) => format!("{h} giờ {m:02} phút"),
+    }
+}
+
+/// Đầu dòng log Roblox là giờ UTC "2026-12-24T03:10:43.123Z" -> giây Unix.
+pub fn log_time(line: &str) -> Option<u64> {
+    let part = |from: usize, to: usize| line.get(from..to)?.parse::<u64>().ok();
+    if line.get(10..11)? != "T" {
+        return None;
+    }
+    let (y, m, d) = (part(0, 4)?, part(5, 7)?, part(8, 10)?);
+    if y < 1970 || !(1..=12).contains(&m) || d == 0 {
+        return None;
+    }
+    // Đếm ngày theo lịch bắt đầu từ tháng 3 để ngày nhuận nằm cuối năm.
+    let y = y - u64::from(m <= 2);
+    let day_of_year = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    let days = y * 365 + y / 4 - y / 100 + y / 400 + day_of_year - 719_468;
+    Some(days * 86_400 + part(11, 13)? * 3600 + part(14, 16)? * 60 + part(17, 19)?)
+}
+
+#[test]
+fn time_from_log() {
+    assert_eq!(log_time("1970-01-01T00:00:00.000Z,x"), Some(0));
+    assert_eq!(log_time("2024-02-29T00:00:00.000Z"), Some(1_709_164_800));
+    assert_eq!(log_time("2026-12-24T03:10:43.123Z"), Some(1_798_081_843));
+    assert_eq!(log_time("không có giờ"), None);
+    assert_eq!(duration_text(59), "0 phút");
+    assert_eq!(duration_text(3900), "1 giờ 05 phút");
 }
 
 /// Tài khoản đã đóng Roblox: bỏ tên game cũ (bị tắt ngang thì log không có dòng thoát).
@@ -76,6 +134,18 @@ fn owner(log: &PathBuf, pids: &HashSet<u32>) -> Option<u32> {
         .max_by_key(|(_, at)| *at)?;
     let twin = starts.iter().any(|&(p, t)| p != pid && t.abs_diff(at) < 3 * SEC);
     (!twin).then_some(pid)
+}
+
+/// Còn tiến trình đang ghi file này không: mở mà không cho ai khác ghi thì sẽ bị từ chối.
+fn being_written(log: &PathBuf) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_READ: u32 = 1;
+    const SHARING_VIOLATION: i32 = 32;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(SHARE_READ)
+        .open(log)
+        .is_err_and(|e| e.raw_os_error() == Some(SHARING_VIOLATION))
 }
 
 fn avatar_of(uid: &str) -> Option<PathBuf> {
@@ -212,6 +282,20 @@ fn known_name(universe: &str) -> Option<&'static str> {
     }
 }
 
+/// Dòng thoát của server cũ có thể được ghi sau khi đã vào server mới (game chuyển khu).
+/// `job` và `at` là server và giờ của dòng thoát.
+fn stale_leave(now_job: &str, since: Option<u64>, job: &str, at: Option<u64>) -> bool {
+    now_job != job || since.zip(at).is_some_and(|(since, at)| at < since + 10)
+}
+
+#[test]
+fn late_leave_is_ignored() {
+    assert!(stale_leave("moi", Some(100), "moi", Some(100)));
+    assert!(stale_leave("moi", Some(100), "cu", Some(500)));
+    assert!(!stale_leave("moi", Some(100), "moi", Some(500)));
+    assert!(!stale_leave("moi", None, "moi", None));
+}
+
 fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>) {
     let mut name_of = |url: String| {
         if let Some(n) = names.get(&url) {
@@ -243,7 +327,18 @@ fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>)
             },
         );
         s.in_game = true;
-        games().insert(s.uid, game.clone());
+        let playing = Playing {
+            game: game.clone(),
+            place: s.place.clone(),
+            job: s.job.clone(),
+            since: log_time(line),
+        };
+        // Đọc lại nhiều file log: không để server cũ đè server mới hơn.
+        let older = games().get(&s.uid).is_some_and(|now| now.since > playing.since);
+        if older {
+            return;
+        }
+        games().insert(s.uid, playing);
         if let Some(pid) = s.pid {
             let seen = Seen {
                 uid: s.uid,
@@ -261,6 +356,12 @@ fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>)
             s.user, s.place, s.job
         ));
     } else if s.in_game && is_leaving(line) {
+        let stale = games()
+            .get(&s.uid)
+            .is_some_and(|now| stale_leave(&now.job, now.since, &s.job, log_time(line)));
+        if stale {
+            return;
+        }
         s.in_game = false;
         games().remove(&s.uid);
         if let Some(pid) = s.pid
@@ -295,8 +396,16 @@ pub fn start() {
             .into_iter()
             .map(|(p, len)| {
                 let pid = owner(&p, &alive);
-                let offset = if pid.is_some() { 0 } else { len };
-                let s = Session { offset, pid, quiet: pid.is_some(), ..Default::default() };
+                // Không ghép được PID nhưng Roblox còn đang ghi thì vẫn đọc: biết tài khoản
+                // nào đang trong game không cần PID.
+                let live = pid.is_some() || (!alive.is_empty() && being_written(&p));
+                if live {
+                    let name = p.file_name().unwrap_or_default().to_string_lossy();
+                    let who = pid.map_or("không rõ PID".into(), |p| format!("PID {p}"));
+                    log_event(&format!("Đọc lại log Roblox {name} ({who})"));
+                }
+                let offset = if live { 0 } else { len };
+                let s = Session { offset, pid, quiet: live, ..Default::default() };
                 (p, s)
             })
             .collect();
@@ -310,7 +419,13 @@ pub fn start() {
                 for pid in now.difference(&running) {
                     log_event(&format!("Đã thấy {EXE} đang chạy (PID {pid})"));
                 }
-                SEEN.lock().unwrap_or_else(|e| e.into_inner()).retain(|p, _| now.contains(p));
+                SEEN.lock().unwrap_or_else(|e| e.into_inner()).retain(|p, seen| {
+                    let alive = now.contains(p);
+                    if !alive {
+                        games().remove(&seen.uid);
+                    }
+                    alive
+                });
                 running = now;
             }
             for (path, len) in player_logs() {

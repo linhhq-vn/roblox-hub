@@ -238,388 +238,65 @@
       color: var(--text-muted);
     }
 
-    /* Cửa sổ demo: khung 2560x1600 scale 1:2 trong trình duyệt */
-    .demo-wrap {
-      margin: 44px auto 0;
-      width: 100%;
-      max-width: 1320px;
-      display: flex;
-      justify-content: center;
-      text-align: left;
-    }
-
-    .demo-viewport {
-      --demo-scale: 0.5;
-      width: calc(2560px * var(--demo-scale));
-      height: calc(1600px * var(--demo-scale));
-      position: relative;
-      border-radius: 14px;
-      overflow: hidden;
-      border: 1px solid #323846;
-      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
-    }
-
-    #app {
-      --bg: #0c0d10;
-      --panel: #14161b;
-      --bd: #282c37;
-      --soft: #323846;
-      --tx: #f3f4f6;
-      --mu: #6b7280;
-      --btn: #1b1e25;
-      --down: #242832;
-      --ac: #3b82f6;
-      --on: #fff;
-      --gr: #34d399;
-      --red: #f87171;
-      --pu: #a855f7;
-      width: 2560px;
-      height: 1600px;
-      transform: scale(var(--demo-scale));
-      transform-origin: top left;
-      display: flex;
-      flex-direction: column;
-      background: var(--bg);
-      color: var(--tx);
-      font: 22px/1.45 "Segoe UI", sans-serif;
-      position: relative;
-    }
-
-    #app[data-t="1"] {
-      --bg: #f1f5f9;
-      --panel: #fff;
-      --bd: #e2e8f0;
-      --soft: #cbd5e1;
-      --tx: #0f172a;
-      --mu: #64748b;
-      --btn: #f8fafc;
-      --down: #e2e8f0;
-      --ac: #2563eb;
-      --gr: #059669;
-      --red: #dc2626;
-      --pu: #7c3aed;
-    }
-
-    #app[data-t="3"] {
-      --bg: #1e222a;
-      --panel: #21252b;
-      --bd: #181a1f;
-      --soft: #3e4451;
-      --tx: #d7dae0;
-      --mu: #7f848e;
-      --btn: #2c313a;
-      --down: #353b45;
-      --ac: #61afef;
-      --on: #181a1f;
-      --gr: #98c379;
-      --red: #e06c75;
-      --pu: #c678dd;
-    }
-
-    #app button,
-    #app input,
-    #app select {
-      font: inherit;
-      color: inherit;
-      border: 1px solid transparent;
-      border-radius: 10px;
-      background: var(--btn);
-    }
-
-    #app button {
-      cursor: pointer;
-      white-space: nowrap;
-      font-weight: 600;
-      padding: 8px 16px;
-    }
-
-    #app button:hover {
-      border-color: var(--ac);
-    }
-
-    #app button:disabled {
-      opacity: .4;
-      cursor: default;
-      border-color: transparent;
-    }
-
-    #app .ac {
-      background: var(--ac);
-      color: var(--on);
-    }
-
-    .title {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 14px 24px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--bd);
-    }
-
-    .title-brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .title-brand img {
-      width: 28px;
-      height: 28px;
-      object-fit: contain;
-      border-radius: 6px;
-    }
-
-    .bar {
-      display: flex;
-      gap: 8px;
-      padding: 16px 24px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--bd);
-      align-items: center;
-    }
-
-    .bar > * {
-      min-width: 0;
-      height: 56px;
-    }
-
-    .bar .sp {
-      margin-left: 12px;
-    }
-
-    #app .bar .t {
-      color: var(--mu);
-    }
-
-    .t::before {
-      content: "● ";
-    }
-
-    #app .bar .g {
-      color: var(--gr);
-      background: color-mix(in srgb, var(--gr) 15%, var(--bg));
-    }
-
-    #app .bar .r {
-      color: var(--red);
-      background: color-mix(in srgb, var(--red) 15%, var(--bg));
-    }
-
-    #app .bar .b {
-      color: var(--ac);
-      background: color-mix(in srgb, var(--ac) 15%, var(--bg));
-    }
-
-    .mid {
-      display: flex;
-      flex: 1;
-      min-height: 0;
-    }
-
-    .stage {
-      flex: 1;
-      display: grid;
-      gap: 18px;
-      padding: 20px;
-      min-width: 0;
-    }
-
-    .slot {
-      display: flex;
-      flex-direction: column;
-      border: 2px solid var(--soft);
-      border-radius: 16px;
-      overflow: hidden;
-      background: var(--panel);
-      min-width: 0;
-      min-height: 0;
-    }
-
-    .slot.empty {
-      border-style: dashed;
-      align-items: center;
-      justify-content: center;
-      color: var(--mu);
-    }
-
-    .slot.focus {
-      border-color: var(--ac);
-    }
-
-    .head {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 14px;
-      user-select: none;
-      border-bottom: 1px solid var(--bd);
-    }
-
-    .head b:first-child {
-      color: var(--ac);
-    }
-
-    .head .name {
-      flex: 1;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-    }
-
-    .game {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      color: var(--mu);
-      font-size: 24px;
-    }
-
-    .pill {
-      font-size: 18px;
-      padding: 6px 16px;
-      border-radius: 999px;
-      color: var(--ac);
-      background: color-mix(in srgb, var(--ac) 12%, transparent);
-      border: 1px solid color-mix(in srgb, var(--ac) 25%, transparent);
-    }
-
-    .snd .game::after {
-      content: "🔇";
-    }
-
-    .snd .slot:hover .game::after {
-      content: "🔊";
-    }
-
-    .side {
-      overflow: auto;
-      padding: 18px 20px;
-      background: var(--panel);
-      border-left: 1px solid var(--bd);
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .two {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
-
-    .card {
-      border: 1px solid var(--soft);
-      border-radius: 14px;
-      background: var(--bg);
-      padding: 14px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .row {
-      display: flex;
-      gap: 8px;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-
-    .log {
-      height: 320px;
-      display: flex;
-      flex-direction: column;
-      background: var(--panel);
-      border-top: 1px solid var(--bd);
-    }
-
-    .log .row {
-      justify-content: flex-start;
-      padding: 10px 24px;
-      border-bottom: 1px solid var(--bd);
-    }
-
-    .lines {
-      overflow: auto;
-      flex: 1;
-      padding: 10px 24px;
-      user-select: text;
-    }
-
-    .stat {
-      display: flex;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 12px 24px;
-      background: var(--panel);
-      border-top: 1px solid var(--bd);
-      color: var(--mu);
-    }
-
-    .menu {
-      position: absolute;
-      right: 24px;
-      top: 144px;
-      background: var(--panel);
-      border: 1px solid var(--soft);
-      border-radius: 12px;
-      padding: 8px;
-      display: grid;
-      gap: 4px;
-      z-index: 20;
-      min-width: 240px;
-    }
-
-    .settings-backdrop {
-      position: absolute;
-      inset: 144px 0 54px;
-      background: rgba(0, 0, 0, 0.55);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 30;
-    }
-
-    .settings-modal {
-      width: 1180px;
-      height: 860px;
-      background: var(--panel);
-      border: 1px solid var(--soft);
-      border-radius: 16px;
-      display: grid;
-      grid-template-columns: 280px 1fr;
-      grid-template-rows: 72px 1fr;
-      overflow: hidden;
-    }
-
-    .settings-head {
-      grid-column: 1 / -1;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 0 24px;
-      border-bottom: 1px solid var(--bd);
-    }
-
-    .settings-nav {
-      padding: 18px;
-      border-right: 1px solid var(--bd);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .settings-body {
-      padding: 24px;
-      overflow: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
+/* Cửa sổ demo: 1280×800 điểm như hub ở tỷ lệ 100% */
+.demo-wrap{margin:44px auto 0;max-width:1280px;text-align:left}
+.demo-viewport{overflow:hidden;border-radius:12px;box-shadow:0 24px 80px #0008;margin:auto}
+#app{width:2032px;height:1270px;transform-origin:0 0;position:relative;display:flex;flex-direction:column;background:var(--hub);color:var(--tx);font:14px/1.3 "Segoe UI",sans-serif;user-select:none}
+#app button,#app input{font:600 14px "Segoe UI",sans-serif;color:var(--tx);border:0;border-radius:8px;background:var(--nut2);height:28px;padding:0 10px;white-space:nowrap}
+#app button{cursor:pointer}
+#app button:hover{filter:brightness(1.25)}#app button:active{filter:brightness(.85)}
+#app button:disabled{opacity:.4;cursor:default;filter:none}
+#app .ac{background:var(--ac);color:var(--on)}
+#app .tt,.bar,.stat,.row{display:flex;align-items:center;gap:8px}
+.tt{height:32px;padding:0 12px;background:var(--bang)}.tt b{flex:1}.tt span{width:34px;text-align:center}
+.bar{height:56px;padding:0 10px;background:var(--bang);flex:none}
+#app .bar button,#app .bar input{height:34px;background:var(--nut)}#app .bar .ac{background:var(--ac)}
+.mid{flex:1;display:flex;min-height:0}
+.stage{flex:1;display:grid;gap:8px;padding:8px;min-width:0}
+.slot{display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:var(--o);min-width:0;min-height:0;border:1px solid var(--vien)}
+.slot.focus,.slot.pick{border-color:var(--ac)}
+.head{height:30px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px;background:var(--bang)}
+.head b{color:var(--ac)}.head span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#app .head button{height:20px;border-radius:6px}
+.game{flex:1;display:grid;place-content:center;text-align:center;color:var(--phu);padding:8px}
+.side{background:var(--bang);display:flex;flex-direction:column;gap:8px;padding:10px 14px;min-height:0}
+.list{overflow:auto;flex:1;display:flex;flex-direction:column;gap:8px}
+.card{background:var(--the);border-radius:12px;padding:8px 10px;display:flex;gap:10px;flex:none}
+.av{width:48px;height:48px;border-radius:50%;background:var(--nut2);display:grid;place-content:center;font-weight:700}
+.info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sub{color:var(--phu)}
+#app .fold{background:none;text-align:left;padding:0;flex:none}
+.log{height:220px;display:flex;flex-direction:column;background:var(--bang);border-top:1px solid var(--vien);padding:8px 12px;gap:6px}
+.lines{overflow:auto;flex:1;user-select:text;font-family:Consolas,monospace}
+.stat{height:32px;flex:none;padding:0 14px;background:var(--bang);color:var(--phu)}.stat span:first-child{flex:1}
+.pop{position:absolute;background:var(--bang);border:1px solid var(--mem);border-radius:8px;padding:4px;display:flex;flex-direction:column;min-width:210px;z-index:9}
+#app .pop button{background:none;text-align:left}#app .pop button:hover{background:var(--nut2)}
+.side>.info{flex:none;flex-direction:row;align-items:center;height:68px}.thumb{width:48px;height:48px;border-radius:8px;background:var(--nut2)}
+.tt{height:24px!important}.tt span{width:40px;color:var(--mem)}.tt img{width:14px}
+.bar{height:56px}.grp{display:flex;gap:8px;padding:4px;border-radius:12px;background:var(--hub)}
+#app .bar button{min-width:50px}#app .bar .rd{background:color-mix(in srgb,var(--ac) 18%,var(--nut));color:var(--ac);border:1px solid var(--ac)}
+#app .bar .grp button:not(.ac):not(.rd){background:var(--nut)}#app .bar button:disabled{text-decoration:line-through}
+.stage .slot{border:0}.stage .slot.focus,.stage .slot.pick{box-shadow:inset 0 0 0 1px var(--ac)}
+.head{height:30px}.head .no{background:var(--hub);border-radius:6px;padding:2px 6px}.head em{font-style:normal;color:var(--phu);margin-left:10px}
+#app .head button{height:22px}
+.game{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:18px}.pill{font-size:14px;padding:4px 14px;border-radius:99px;color:var(--ac);border:1px solid var(--ac)}
+.use{float:right;font-weight:400;color:var(--phu)}
+.log{height:240px!important}#app .log button:not(.ac){background:none}.lines div{color:var(--gr);font:14px/24px "Segoe UI",sans-serif;padding:0 2px}.lines time{display:inline-block;width:96px;color:var(--phu)}
+.stat span:first-of-type{flex:1}#app .log .ac{background:var(--nut2);color:var(--tx)}
+.stat i{width:8px;height:8px;border-radius:50%;background:var(--gr)}#app .stat button{height:24px;background:var(--ac);color:var(--on)}
+.shade{position:absolute;inset:24px 0 0;display:grid;place-content:center;z-index:5}
+.dlg{width:640px;height:546px;background:var(--bang);border:1px solid var(--mem);border-radius:8px;display:grid;grid-template:32px minmax(0,1fr)/166px 1fr;overflow:hidden;box-shadow:0 16px 50px #0009}
+.dlg>.row{grid-column:1/3;padding:0 10px}#app .dlg .x{background:none;color:#bf616a;padding:0}
+.nav,.body{display:flex;flex-direction:column;gap:6px;padding:10px 8px;overflow:auto}.nav{background:var(--hub)}.body{padding:16px;gap:8px}.body>*{flex:none}
+#app .nav button{display:flex;align-items:center;gap:12px;background:none;height:37px;text-align:left}#app .nav button.on{background:var(--nut2);color:var(--ac)}
+.nav svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round}
+.opt{display:flex;align-items:center;gap:8px;background:var(--the);border-radius:12px;padding:0 14px;height:48px}.opt>div{flex:1}
+#app .radio{display:flex;justify-content:space-between;align-items:center;height:40px;background:var(--the);border-radius:12px;padding:0 14px;font-weight:400}
+.radio i{width:16px;height:16px;border-radius:50%;border:1px solid var(--mem)}.radio i.on{border-color:var(--ac);background:radial-gradient(var(--ac) 4px,transparent 5px)}
+#app .sw{width:40px;height:20px;border-radius:10px;background:var(--mem);padding:3px}.sw i{display:block;width:14px;height:14px;border-radius:50%;background:#eceff4}
+#app .sw.on{background:var(--ac)}.sw.on i{margin-left:20px}
+.modal{position:absolute;inset:0;background:#0008;display:grid;place-content:center;z-index:20}
+.modal>div{width:420px;background:var(--bang);border:1px solid var(--mem);border-radius:12px;padding:18px;white-space:pre-line;font-size:16px}#app .modal input{width:100%}
 
     /* Section Generic */
     section.block {
@@ -822,7 +499,18 @@
         display: none;
       }
     }
-  </style>
+  /* Ba ô tải về bằng nhau, danh sách phiên bản kiểu menu của hub */
+.version-controls>*{width:220px;height:50px;margin:0}
+.version-controls>a{display:inline-flex;align-items:center;justify-content:center;padding:0 12px;white-space:nowrap}
+.dd{position:relative}.dd select{display:none}
+.dd>button{width:100%;height:100%;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-family:inherit}
+.dd-list{position:absolute;top:56px;left:0;width:100%;max-height:260px;overflow:auto;z-index:40;background:#272c36;border:1px solid #4c566a;border-radius:8px;padding:4px;box-shadow:0 12px 30px #0009}
+.dd-list[hidden]{display:none}
+.dd-list button{display:block;width:100%;text-align:left;border:0;border-radius:6px;background:none;color:#eceff4;font:600 14px inherit;font-family:inherit;padding:9px 10px;cursor:pointer}
+.dd-list button:hover,.dd-list button:focus-visible{background:#434c5e}
+.dd-list [aria-selected=true]{color:#88c0d0}
+@media(max-width:560px){.version-controls>*{width:100%}}
+</style>
 </head>
 <body>
 
@@ -834,7 +522,7 @@
           <img src="./assets/icon.ico" alt="Roblox Hub" />
         </div>
         <span>Roblox Hub</span>
-        <span class="brand-badge" id="navVersionBadge">v0.1.0</span>
+        <span class="brand-badge" id="navVersionBadge">v0.1.3</span>
       </a>
 
       <nav class="nav-links">
@@ -870,7 +558,7 @@
 
         <div class="hero-actions">
           <a id="heroDownloadBtn" href="https://github.com/linhhq-vn/roblox-hub/releases/latest" target="_blank" rel="noopener" class="btn btn-primary">
-            Tải Roblox Hub v0.1.0 (Windows 64-bit)
+            Tải Roblox Hub v0.1.3 (Windows 64-bit)
           </a>
           <a href="https://github.com/linhhq-vn/roblox-hub" target="_blank" rel="noopener" class="btn btn-secondary">
             Xem mã nguồn trên GitHub
@@ -886,7 +574,7 @@
             <div id="app"></div>
           </div>
         </div>
-        <p class="hero-meta" style="margin-top:10px">Bản mô phỏng khung 2560×1600 (tỷ lệ 1:2): mọi nút đều bấm được, không mở Roblox thật. Bấm đúp tiêu đề ô để phóng to; phím Ctrl + số (hoặc chỉ số) chuyển ô.</p>
+        <p class="hero-meta" style="margin-top:10px">Bản mô phỏng giao diện hub, không mở Roblox thật. Bấm đúp tiêu đề ô để phóng to, Ctrl + số để chuyển ô.</p>
       </div>
     </section>
 
@@ -902,7 +590,7 @@
         <div class="release-card">
           <div class="release-info">
             <h3>
-              <span id="releaseTitle">Roblox Hub v0.1.0</span>
+              <span id="releaseTitle">Roblox Hub v0.1.3</span>
               <span class="release-tag" id="releaseBadge">Mới nhất</span>
             </h3>
             <p id="releaseDesc">Hỗ trợ Windows 10 / Windows 11 (64-bit) • Tích hợp sẵn Multi-Instance Mutex Guard & Win32 Window Embedding.</p>
@@ -910,9 +598,9 @@
           </div>
 
           <div class="version-controls">
-            <select id="versionSelect" class="version-select" aria-label="Chọn phiên bản" onchange="onSelectVersion()">
-              <option value="latest">v0.1.0 (Mới nhất)</option>
-            </select>
+            <div class="dd"><select id="versionSelect" class="version-select" aria-label="Chọn phiên bản" onchange="onSelectVersion()">
+              <option value="latest">v0.1.3 (Mới nhất)</option>
+            </select><button type="button" class="version-select" id="ddBtn" aria-haspopup="listbox" aria-expanded="false"><span id="ddText"></span><span>▾</span></button><div class="dd-list" id="ddList" role="listbox" hidden></div></div>
 
             <a id="cardDownloadBtn" href="https://github.com/linhhq-vn/roblox-hub/releases/latest" target="_blank" rel="noopener" class="btn btn-primary">
               Tải xuống trực tiếp
@@ -1012,10 +700,12 @@
 
       const cardBtn = document.getElementById('cardDownloadBtn');
       cardBtn.href = downloadUrl;
-      cardBtn.textContent = mainAsset ? `Tải ${mainAsset.name}` : `Tải ${tag}`;
+      cardBtn.textContent = `Tải xuống ${tag}`; // tên file đã ghi ở dòng phía trên
+      cardBtn.title = mainAsset ? mainAsset.name : tag;
 
       if (isLatest) {
         document.getElementById('navVersionBadge').textContent = tag;
+        window.hubVersion = tag; draw();
         document.getElementById('navDownloadBtn').href = downloadUrl;
 
         const heroBtn = document.getElementById('heroDownloadBtn');
@@ -1060,143 +750,133 @@
 
     loadGitHubReleases();
 
-    // 2. Cửa sổ demo (2560x1600 scale 1:2)
-    const P = [[1,1],[2,1],[2,2],[3,2],[3,3]];
-    const TH = { 0:'Hệ thống', 2:'Tối', 1:'Sáng', 3:'One Dark Pro' };
-    const RES = ['Theo ô','1280×720','1920×1080'];
-    const SIDE_W = [380,420,460];
-    const S = {
-      auto:1, hover:1, sound:0, vm:0, lock:0, res:0, pref:null,
-      theme:0, side:1, sideIdx:0, settings:0, settingsTab:'general',
-      log:0, menu:0, max:null, swap:null, focus:0, saver:0, rejoin:0, anon:0,
-      group:'', tab:'Tất cả', q:'', place:'', logs:[],
-      status:'Sẵn sàng · cứ mở Roblox, cửa sổ sẽ tự vào đúng ô của hub'
-    };
-    let acc = [['NguoiChoi_01','Chính'],['NguoiChoi_02','Phụ'],['NguoiChoi_03','Phụ']].map((a,i) => ({
-      id:i+1, name:a[0], group:a[1], slot:i<2?i:null, note:''
-    }));
-    let next = 4;
-    let extWins = [{ pid: 18420, name: 'NguoiChoi_09', game: 'Brookhaven RP', ram: '610 MB', cpu: '7%', slot: 2 }];
+    // 2. Cửa sổ demo: bố cục và nhãn theo mã nguồn hub
+const app=document.getElementById('app'),vp=document.getElementById('demoViewport');
+const KEYS='hub bang o vien mem tx phu the nut nut2 ac on gr'.split(' ');
+const TH={system:'Theo hệ thống',light:'Sáng',dark:'Tối',oneDark:'One Dark Pro',nord:'Nord',tokyoNight:'Tokyo Night',catppuccinLatte:'Catppuccin Latte'};
+const PAL={dark:'0c0d10 14161b 11141c 282c37 323846 f3f4f6 8b93a3 1b1e25 1b1e25 242832 3b82f6 ffffff 34d399',light:'f1f5f9 ffffff f8fafc e2e8f0 cbd5e1 0f172a 56657a f1f5f9 f8fafc e2e8f0 2563eb ffffff 059669',oneDark:'1e222a 21252b 23272e 181a1f 3e4451 d7dae0 9da3af 2a2f38 2c313a 353b45 61afef 181a1f 98c379',nord:'2e3440 272c36 323946 222730 4c566a eceff4 a3b1c6 3b4252 3b4252 434c5e 88c0d0 2e3440 a3be8c',tokyoNight:'1a1b26 16161e 1f2335 13131a 3b4261 c0caf5 787c99 24283b 24283b 292e42 7aa2f7 16161e 9ece6a',catppuccinLatte:'eff1f5 e6e9ef f5f6fa ccd0da bcc0cc 4c4f69 6c6f85 e6e9ef dce0e8 ccd0da 1e66f5 ffffff 40a02b'};
+const P=[[1,1],[2,1],[2,2],[3,2],[3,3]],RES=['Theo ô','1280×720','1920×1080'],W=[380,420,460];
+const S={auto:1,hover:1,vm:0,sound:0,lock:1,saver:0,rejoin:0,anon:0,upd:1,ram:0,side:1,log:1,set:0,tab:'Chung',res:2,pref:null,theme:'nord',w:1,q:'',group:'',place:'',lt:'Tất cả',lq:'',max:null,swap:null,focus:0,pop:null,sets:[],timer:'',pin:'',fh:0,fo:0,status:'Sẵn sàng · cứ mở Roblox, cửa sổ sẽ tự vào đúng ô của hub',logs:[]};
+let accs=[1,2,3].map(i=>({id:i,name:'NguoiChoi_0'+i,group:i<2?'Chính':'Phụ',slot:i<3?i-1:null,note:'',t:Date.now()-(i<3?4-i:0)*60000})),ext=[{id:9,name:'NguoiChoi_09',slot:2,t:Date.now()-60000}],seq=4,drag=null;
+const esc=t=>String(t).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const mask=n=>S.anon?'••••••':esc(n);
+const hide=t=>esc(S.anon?t.replace(/NguoiChoi_\d+/g,'••••••'):t);
+const every=()=>[...accs,...ext],all=()=>every().filter(a=>a.slot!==null),at=i=>all().find(a=>a.slot===i);
+const free=()=>{let i=0;while(at(i))i++;return i};
+const b=(a,l,c='',x='')=>`<button data-a="${a}" class="${c}" ${x}>${l}</button>`;
+const say=(t,k='Thông tin')=>{S.status=t;S.logs.push([new Date().toLocaleTimeString('vi-VN'),t,k])};
+const use=i=>['780 MB · 12%','760 MB · 10%','610 MB · 7%'][i%3];
+const mins=a=>Math.floor((Date.now()-a.t)/60000)+' phút';
+const shown=()=>accs.filter(a=>(!S.group||a.group===S.group)&&(a.name+a.group+a.note).toLowerCase().includes(S.q.toLowerCase()));
+function open(a){if(!a||a.slot!==null||a.out)return;const i=free();if(i>8)return say('Hết slot (tối đa 9 cửa sổ)','Cảnh báo');a.slot=i;a.t=Date.now();S.max=null;say(`Đã nhúng Roblox vào Slot 0${i+1}`)}
+function need(){return Math.max(0,...all().map(a=>a.slot+1))}
+function grid(){let k=S.pref||0;while(k<4&&P[k][0]*P[k][1]<need())k++;return k}
+function slot(i,span){const a=at(i),c=S.swap!==null?'pick':'',st=span?'style="grid-column:1/3;justify-self:center;width:calc(50% - 4px)"':'';
+ if(!a)return `<div class="slot ${c}" ${st} data-a="drop:${i}"><div class="game" style="display:grid;place-content:center">${S.swap!==null?'Bấm vào đây để chuyển cửa sổ sang ô này':'Trống · mở Roblox sẽ tự nhúng vào đây'}</div></div>`;
+ return `<div class="slot ${S.focus===i?'focus':c}" ${st} data-slot="${i}"><div class="head" data-head="${i}"><b class="no">SLOT 0${i+1}</b><b style="color:var(--tx)">${mask(a.name)}</b><span>▤ ${use(i)}<em>${mins(a)} · Đang chơi: Brookhaven RP</em>${S.sound?(S.focus===i?' 🔊':' 🔇'):''}</span>${b('shot:'+i,'Chụp')}${b('swap:'+i,'↻',S.swap===i?'ac':'')}${b('tach:'+i,'Tách')}${b('x:'+i,'✕')}</div><div class="game"><strong>Cửa sổ Roblox #${i+1}</strong><span class="pill">${S.res?'Giữ tỉ lệ 16:9':'Giãn đầy khung'}</span></div></div>`}
+function card(a,out){const on=a.slot!==null||a.out,no=a.slot===null?'':`Slot 0${a.slot+1} · `;return `<div class="card" ${out?'':`draggable="true" data-id="${a.id}"`}><div class="av">${S.anon?'?':esc(a.name.slice(-2))}</div><div class="info"><div>${on?`<span class="use">▤ ${use(a.id-1)}</span>`:''}<b>${mask(a.name)}</b></div><span class="sub">${on?`${no}${mins(a)} · Đang chơi: Brookhaven RP`:'Chưa mở'}</span><span>${!out&&a.group?`[${esc(a.group)}] `:''}${esc(a.note||'')}&nbsp;</span><div class="row">${out?b('kill:'+a.id,'Đóng'):(on?b('','Đang mở','','disabled')+b('close:'+a.id,'Đóng'):b('open:'+a.id,'Mở','ac'))+'<span style="flex:1"></span>'+b('edit:'+a.id,'Sửa')+b('del:'+a.id,'Xóa')}</div></div></div>`}
+function list(){const l=shown();return b('fh',`${S.fh?'▸':'▾'}  Tài khoản trong hub (${l.length})`,'fold')+(S.fh?'':l.map(a=>card(a)).join(''))+b('fo',`${S.fo?'▸':'▾'}  Mở bằng Roblox (${ext.length})`,'fold')+(S.fo?'':ext.map(a=>card(a,1)).join('')||'<span class="sub">Chưa có ai đang trong game</span>')}
+function side(){const f=S.q?['Mở đã lọc','Đóng đã lọc']:S.group?['Mở nhóm','Đóng nhóm']:['Mở tất cả','Đóng tất cả'],fl='style="flex:1"';
+ return `<div class="side" style="width:${W[S.w]}px"><div class="row"><b style="flex:1">Tài khoản</b>${b('side','✕')}</div><div class="card info"><div class="thumb"></div><div><b>${S.place?'Game '+esc(S.place):'Chưa chọn game'}</b><br><span class="sub">Nhập ID ở thanh trên</span></div></div><div class="row">${b('add','+ Thêm tài khoản','ac',fl)}${b('launch','Mở Roblox','',fl)}</div><div class="row">${b('all',f[0],'',fl)}${b('closeall',f[1],'',fl)}${b('m:group','Nhóm ▾','',fl)}${b('m:more','⋯')}</div><input id="q" placeholder="Gõ để lọc tài khoản, nhóm, ghi chú" value="${esc(S.q)}"><div class="list">${list()}</div></div>`}
+const ICON={'Chung':'<circle cx="10" cy="10" r="3"/><circle cx="10" cy="10" r="6.5" stroke-dasharray="3 2"/>','Giao diện':'<circle cx="10" cy="10" r="7.5"/><path d="M6 9h.1M9 6h.1M13 7h.1M7 13h.1"/>','Nhật ký':'<path d="M5 3h7l3 3v11H5zM12 3v3h3"/>','Giám sát':'<path d="M10 3l8 14H2zM10 8v4M10 14.5h.1"/>','Bảo mật':'<path d="M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3"/>'};
+const opt=(t,s,c)=>`<div class="opt"><div><b>${t}</b>${s?`<br><span class="sub">${s}</span>`:''}</div>${c}</div>`;
+const sw=(k,t,s)=>opt(t,s,b('t:'+k,'<i></i>','sw '+(S[k]?'on':''),`aria-label="${t}"`));
+const radio=(cmd,t,on)=>`<button class="radio" data-a="${cmd}"><span>${t}</span><i class="${on?'on':''}"></i></button>`;
+function dialog(){const body={
+'Chung':()=>sw('auto','Tự nhúng','Cửa sổ Roblox mới tự vào ô')+sw('hover','Hover','Ô đang rê chuột vào nhận phím')+sw('vm','Chuột ảo',S.res?'Dùng chuột trên cửa sổ thu nhỏ':'Cần bật Render trên thanh công cụ trước')+sw('sound','Âm theo ô','Chỉ ô đang rê chuột có tiếng')+sw('lock','Khóa','Cho phép mở nhiều cửa sổ Roblox')+sw('saver','Tiết kiệm','Giảm tải cho máy khi mở nhiều cửa sổ')+sw('rejoin','Tự vào lại','Mở lại tài khoản khi bị văng')+sw('anon','Ẩn danh','Che tên và ảnh tài khoản trong hub'),
+'Giao diện':()=>opt('Chủ đề: '+TH[S.theme],'Lấy từ các file trong thư mục theme',b('m:theme','Chọn ▾'))+opt('Thư mục theme','Sửa màu hoặc thêm chủ đề mới',b('demo','Mở'))+'<div></div>'+['Vừa (380)','Rộng (420)','Rất rộng (460)'].map((t,i)=>radio('w:'+i,'Sidebar: '+t,S.w===i)).join(''),
+'Nhật ký':()=>sw('log','Khung nhật ký','Hiện ở cuối cửa sổ hub')+opt('Thư mục log','Nơi chứa roblox-hub.log',b('demo','Mở'))+opt('Xóa nhật ký','Giữ lại roblox-hub-crash.log',b('clear','Xóa')),
+'Giám sát':()=>[0,1,1.5,2,3,4].map(g=>radio('ram:'+g,g?`Cảnh báo khi một cửa sổ quá ${g} GB`:'Không cảnh báo RAM',S.ram===g)).join('')+sw('upd','Báo bản mới','Hỏi GitHub lúc mở hub và 6 giờ một lần'),
+'Bảo mật':()=>opt('Mã PIN',S.pin?'Đang bật: hỏi khi mở hub':'Chỉ ngăn người dùng chung máy bấm vào hub',b('pin',S.pin?'Đổi':'Đặt')+(S.pin?b('unpin','Tắt khóa PIN'):''))+opt('Ẩn hub xuống khay','Ctrl + Alt + H',b('hidehub','Ẩn'))};
+ return `<div class="shade"><div class="dlg"><div class="row"><img src="./assets/icon.ico" alt="" width="16"><span style="flex:1">Cài đặt</span>${b('set','⠿','x','aria-label="Đóng"')}</div><div class="nav">${Object.keys(body).map(k=>b('tab:'+k,`<svg viewBox="0 0 20 20">${ICON[k]}</svg>${k}`,S.tab===k?'on':'')).join('')}</div><div class="body"><b>${S.tab}</b>${body[S.tab]()}</div></div></div>`}
+function items(m){const g=[...new Set(accs.map(a=>a.group).filter(Boolean))];return {
+ group:[['g:','Tất cả tài khoản'],...g.map(x=>['g:'+x,x]),...accs.map(a=>['s:set'+a.id,`Đặt nhóm cho ${mask(a.name)} ▸`])],
+ more:[['paste','Dán cookie từ clipboard'],['set','Cài đặt…'],['s:join','Vào cùng server ▸'],['shots','Chụp tất cả ô'],['s:timer','Hẹn giờ đóng Roblox ▸'],['time','Thời gian chơi…'],['save','Lưu bộ làm việc đang mở…'],...S.sets.map((s,i)=>['load:'+i,'Mở bộ: '+esc(s.n)]),['s:dels','Xóa bộ làm việc ▸']],
+ theme:Object.entries(TH).map(([k,v])=>['th:'+k,(S.theme===k?'✓ ':'')+v]),
+ ram:[['ram:0','Không cảnh báo RAM'],['ram:1','1 GB']],
+ join:accs.filter(a=>a.slot!==null).map(a=>['join:'+a.id,mask(a.name)]),
+ timer:[1,2,4].map(n=>['timer:'+n,`Sau ${n} giờ`]).concat([['timer:0','Tắt hẹn giờ']]),
+ dels:S.sets.map((s,i)=>['dels:'+i,esc(s.n)])}[m]||[...g.map(x=>[`to:${m.slice(3)}:${x}`,x]),['new:'+m.slice(3),'Nhóm mới…'],[`to:${m.slice(3)}:`,'Bỏ khỏi nhóm']]}
+const menu=(m,x,y)=>`<div class="pop" style="left:${x}px;top:${y}px">${items(m).map(i=>b(i[0],i[1])).join('')||'<span class="sub">Trống</span>'}</div>`;
+function lines(){return S.logs.filter(l=>(S.lt==='Tất cả'||l[2]===S.lt)&&l[1].toLowerCase().includes(S.lq.toLowerCase())).map(l=>`<div><time>${l[0]}</time>${hide(l[1])}</div>`).join('')}
+function draw(){const th=S.theme==='system'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):S.theme;PAL[th].split(' ').forEach((c,i)=>app.style.setProperty('--'+KEYS[i],'#'+c));
+ const k=grid(),[c,r]=P[k],one=S.max!==null&&at(S.max),n=need(),cells=one?[S.max]:[...Array(c*r).keys()].slice(0,k===2&&(n===2||n===3)?n:c*r),old=app.querySelector('.list')?.scrollTop;
+ app.innerHTML=`<div class="tt"><img src="./assets/icon.ico" alt=""><b>Roblox Hub${window.hubVersion?' '+esc(window.hubVersion):''}${S.timer?' · đóng sau '+S.timer+' giờ':''}</b><span>⠿</span><span>⠿</span><span style="color:#bf616a">⠿</span></div><div class="bar"><input id="place" style="width:220px" placeholder="Nhập ID hoặc link game" value="${esc(S.place)}"><div class="grp">${b('release',every().some(z=>z.out)?'Nhúng lại':'Trả tất cả ra')}${b('res',(S.res?'● ':'')+'Render: '+RES[S.res],S.res?'rd':'')}</div><div class="grp">${b('side','Tài khoản','',"style='width:130px'")}</div><span style="flex:1"></span><div class="grp">${b('grid:','Auto',S.pref===null?'ac':'')}${P.map((p,i)=>b('grid:'+i,p.join('×'),S.pref===i?'ac':'',p[0]*p[1]<need()?'disabled':'')).join('')}</div>${b('log','&gt;_')}${b('set','<span style="font-family:\'Segoe MDL2 Assets\',sans-serif">⚙</span>','','aria-label="Cài đặt"')}</div><div class="mid"><div class="stage" style="grid-template:repeat(${one?1:r},1fr)/repeat(${one?1:c},1fr)">${cells.map((i,x)=>slot(i,cells.length===3&&k===2&&x===2)).join('')}</div>${S.side?side():''}</div>${S.log?`<div class="log"><div class="row"><b>Nhật ký</b>${['Tất cả','Thông tin','Cảnh báo','Lỗi'].map(t=>b('lt:'+t,t,S.lt===t?'ac':'')).join('')}<span style="flex:1"></span><input id="lq" style="width:188px" placeholder="Lọc dòng" value="${esc(S.lq)}">${b('copy','Chép')}${b('clear','Xóa')}${b('log','✕')}</div><div class="lines">${lines()}</div></div>`:''}<div class="stat"><i></i><span>${hide(S.status)}</span>${S.upd?b('demo','Có bản mới · bấm để cập nhật'):''}<span>Lưới: ${S.pref===null&&!need()?'Auto':P[k].join('×')}  •  ${all().filter(a=>!a.out).length} cửa sổ Roblox</span></div>${S.set?dialog():''}${S.ask?asking():''}${S.pop?menu(S.pop.m,S.pop.x,S.pop.y)+(S.pop.sub?menu(S.pop.sub,S.pop.sx,S.pop.sy):''):''}`;
+ if(old)app.querySelector('.list').scrollTop=old}
+function place(el){const r=app.getBoundingClientRect(),k=r.width/2032,e=el.getBoundingClientRect();return{l:(e.left-r.left)/k,r:(e.right-r.left)/k,t:(e.top-r.top)/k,b:(e.bottom-r.top)/k}}
+function ask(msg,ok,val){S.pop=null;S.ask={msg,ok,val};draw();app.querySelector('#ans')?.focus()}
+function asking(){const q=S.ask;return `<div class="modal"><div><p>${esc(q.msg)}</p>${q.val===undefined?'':`<input id="ans" value="${esc(q.val)}">`}<p class="row" style="justify-content:flex-end">${q.ok?b('ok','Đồng ý','ac')+b('no','Hủy'):b('no','Đóng')}</p></div></div>`}
+function act(cmd,el){if(cmd==='ok'||cmd==='no'){const q=S.ask,v=app.querySelector('#ans')?.value;S.ask=null;if(cmd==='ok')q.ok(v);return draw()}const [a,v,x]=cmd.split(':'),i=+v,u=accs.find(z=>z.id===i),w=at(i);
+ if(a==='m'){const p=place(el);S.pop=S.pop?.m===v?null:{m:v,x:Math.min(p.l,1800),y:Math.min(p.b+4,900)};return draw()}
+ if(a==='s'){const p=place(el);Object.assign(S.pop,{sub:v,sx:p.l>430?p.l-218:p.r+4,sy:Math.min(p.t,1000)});return draw()}
+ S.pop=null;
+ if(a==='t'){if(v==='vm'&&!S.res)say('Chuột ảo chỉ dùng được khi Render đang bật: bấm Render 1920×1080 trước','Cảnh báo');else{S[v]^=1;say('Đã đổi cài đặt')}}
+ else if(a==='side'||a==='log'||a==='set'||a==='fh'||a==='fo')S[a]^=1;
+ else if(a==='tab')S.tab=v;else if(a==='lt')S.lt=v;else if(a==='w')S.w=i;else if(a==='ram')S.ram=+v;else if(a==='th')S.theme=v;else if(a==='g')S.group=v;
+ else if(a==='to')accs.find(z=>z.id===i).group=x;
+ else if(a==='new')return ask('Tên nhóm mới',n=>{if(n)u.group=n},'');
+ else if(a==='res'){S.res=(S.res+1)%3;if(!S.res)S.vm=0;say('Render: '+RES[S.res])}
+ else if(a==='grid'){S.pref=v===''?null:i;S.max=null}
+ else if(a==='add'){const n=seq++;accs.push({id:n,name:'NguoiChoi_0'+n,group:'',slot:null,note:'',t:0});say('Đã thêm tài khoản NguoiChoi_0'+n)}
+ else if(a==='launch'){const s=free();if(s<9){const n=seq++;ext.push({id:n,name:'NguoiChoi_0'+n,slot:s,t:Date.now()});say(`Đã nhúng Roblox vào Slot 0${s+1}`)}}
+ else if(a==='open')open(u);else if(a==='all')shown().forEach(open);
+ else if(a==='close'){u.slot=null;u.out=false;S.max=null;say('Đã đóng 1 cửa sổ Roblox')}
+ else if(a==='kill'){ext=ext.filter(z=>z.id!==i);say('Đã đóng 1 cửa sổ Roblox')}
+ else if(a==='closeall')return ask('Đóng Roblox của các tài khoản đang hiện? Game chưa lưu sẽ mất.',()=>{shown().forEach(z=>{z.slot=null;z.out=false});S.max=null;say('Đã đóng Roblox')});
+ else if(a==='x'||a==='tach'){if(w){if(a==='tach')w.out=true;else ext=ext.filter(z=>z!==w);w.slot=null;S.max=null;say(a==='x'?`Đã tắt game ở Slot 0${i+1}`:`Đã tách cửa sổ ở Slot 0${i+1}`)}}
+ else if(a==='release'){const out=every().filter(z=>z.out);if(out.length){out.forEach(z=>{z.slot=free();z.out=false});S.auto=1;say('Đang nhúng lại các cửa sổ Roblox')}else{all().forEach(z=>{z.out=true;z.slot=null});S.auto=0;say('Đã trả toàn bộ cửa sổ Roblox ra ngoài (tự nhúng đã tắt)')}S.max=S.swap=null}
+ else if(a==='swap'){if(S.swap===null){S.swap=i;say('Bấm ↻ ở ô muốn đổi chỗ, hoặc bấm lại nút cũ để hủy')}else{const f=at(S.swap);if(f&&w){w.slot=S.swap;f.slot=i}S.swap=null}}
+ else if(a==='drop'){const f=S.swap!==null&&at(S.swap);if(f)f.slot=i;S.swap=null}
+ else if(a==='shot'||a==='shots')say('Đã chụp vào Pictures\\RobloxHub (mô phỏng)');
+ else if(a==='edit')return ask('Ghi chú (đừng ghi mật khẩu)',n=>u.note=n,u.note);
+ else if(a==='del')return ask(`Xóa tài khoản ${mask(u.name)} khỏi hub?`,()=>{accs=accs.filter(z=>z!==u);if(u.slot!==null||u.out)ext.push(u);say('Đã xóa '+u.name)});
+ else if(a==='join')accs.forEach(open);
+ else if(a==='timer'){S.timer=i||'';say(i?`Hẹn đóng Roblox sau ${i} giờ`:'Tắt hẹn giờ')}
+ else if(a==='time')return ask(accs.map(z=>`${mask(z.name)}: ${z.slot===null&&!z.out?'0 phút':mins(z)}`).join('\n'));
+ else if(a==='save')return ask('Tên bộ làm việc',n=>{if(n)S.sets.push({n,pref:S.pref,place:S.place,s:accs.map(z=>[z.id,z.slot])})},'Bộ '+(S.sets.length+1));
+ else if(a==='load'){const s=S.sets[i];S.pref=s.pref;S.place=s.place;ext=[];accs.forEach(z=>z.out=false);accs.forEach(z=>z.slot=(s.s.find(q=>q[0]===z.id)||[0,null])[1])}
+ else if(a==='dels')S.sets.splice(i,1);
+ else if(a==='clear')S.logs=[];
+ else if(a==='copy')navigator.clipboard?.writeText(app.querySelector('.lines').innerText).catch(()=>{});
+ else if(a==='pin')return ask('Mã PIN mới (bản demo, đừng nhập PIN thật)',n=>{if(n)S.pin=n},'');
+ else if(a==='unpin')return ask('Cần nhập PIN hiện tại',n=>{if(n===S.pin)S.pin=''},'');
+ else if(a==='hidehub'){S.set=0;say('Bản demo không có khay hệ thống')}
+ else if(a==='paste'||a==='demo')say('Bản demo không đọc clipboard hay mở thư mục trên máy','Cảnh báo');
+ draw()}
+app.onclick=e=>{const t=e.target.closest('[data-a]');if(t&&t.dataset.a)act(t.dataset.a,t);else if(S.pop&&!e.target.closest('.pop')){S.pop=null;draw()}};
+app.ondblclick=e=>{const h=e.target.closest('[data-head]');if(h&&!e.target.closest('button')){S.max=S.max===null?+h.dataset.head:null;draw()}};
+app.onmouseover=e=>{const s=e.target.closest('[data-slot]');if(s&&S.hover&&S.focus!==+s.dataset.slot){S.focus=+s.dataset.slot;app.querySelectorAll('[data-slot]').forEach(n=>n.classList.toggle('focus',n===s));if(S.sound)draw()}};
+app.oninput=e=>{const t=e.target;if(t.id==='place')S.place=t.value;if(t.id==='q'){S.q=t.value;app.querySelector('.list').innerHTML=list()}if(t.id==='lq'){S.lq=t.value;app.querySelector('.lines').innerHTML=lines()}};
+app.ondragstart=e=>{drag=+e.target.dataset.id;e.dataTransfer.setData('text','')};
+app.ondragover=e=>e.preventDefault();
+app.ondrop=e=>{e.preventDefault();const c=e.target.closest('[data-id]'),f=accs.find(a=>a.id===drag),to=c&&accs.find(a=>a.id===+c.dataset.id);if(f&&to&&f.group===to.group){const n=accs.indexOf(to);accs.splice(accs.indexOf(f),1);accs.splice(n,0,f);draw()}drag=null};
+addEventListener('keydown',e=>{if(S.ask){if(e.key==='Enter'&&e.target.id==='ans')act('ok');if(e.key==='Escape')act('no');return}if(e.key==='Escape'){S.pop=null;return draw()}const i=+e.key-1;if(e.ctrlKey&&i>=0&&at(i)){e.preventDefault();S.focus=i;if(S.max!==null)S.max=i;draw()}});
+const fit=()=>{const k=Math.min(1280,vp.parentElement.clientWidth)/2032;app.style.transform=`scale(${k})`;vp.style.width=2032*k+'px';vp.style.height=1270*k+'px'};
+addEventListener('resize',fit);
+['Hub khởi động','Nhúng cửa sổ Roblox vào Slot 01','Nhúng cửa sổ Roblox vào Slot 02','Nhúng cửa sổ Roblox vào Slot 03'].forEach(t=>say(t));say(S.status='Sẵn sàng · cứ mở Roblox, cửa sổ sẽ tự vào đúng ô của hub');draw();fit();
 
-    const app = document.getElementById('app');
-    const viewport = document.getElementById('demoViewport');
-    const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-    const nm = a => S.anon ? '••••••' : esc(a.name);
-    const say = (t, k='Thông tin') => { S.status = t; S.logs.push([new Date().toLocaleTimeString('vi-VN'), t, k]); };
-    const at = i => acc.find(a => a.slot === i);
-    const free = () => { let i = 0; while (at(i)) i++; return i; };
-    const need = () => Math.max(0, ...acc.map(a => a.slot === null ? 0 : a.slot + 1));
-    const shown = () => acc.filter(a => !S.group || a.group === S.group);
-    const btn = (a, label, cls='', extra='') => `<button data-a="${a}" class="${cls}" ${extra}>${label}</button>`;
+// 4. Chủ đề đọc thẳng từ thư mục theme/ trên GitHub: thêm file rồi push là demo tự có.
+// Lỗi mạng hoặc hết lượt API thì giữ các chủ đề có sẵn ở trên.
+const THEME_KEYS='nen_hub nen_bang nen_o vien vien_mem chu chu_phu nen_the nut nut_dam mau_nhan chu_tren_nhan xanh'.split(' ');
+async function loadThemes(){try{
+ const res=await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/theme`);if(!res.ok)return;
+ await Promise.all((await res.json()).filter(f=>f.name.endsWith('.theme')&&f.name!=='system.theme').map(async f=>{
+  const r=await fetch(f.download_url);if(!r.ok)return;
+  const v=Object.fromEntries((await r.text()).split('\n').map(l=>l.trim()).filter(l=>l&&l[0]!=='#'&&l.includes('=')).map(l=>[l.slice(0,l.indexOf('=')).trim(),l.slice(l.indexOf('=')+1).trim()]));
+  const base=PAL[v.kieu==='sang'?'light':'dark'].split(' '),name=f.name.slice(0,-6);
+  PAL[name]=THEME_KEYS.map((k,i)=>/^#[0-9a-f]{6}(\s|$)/i.test(v[k]||'')?v[k].slice(1,7):base[i]).join(' ');
+  TH[name]=esc(v.ten||name)}));
+ draw()}catch(e){}}
+loadThemes();
 
-    function openAcc(a) {
-      if (!a || a.slot !== null || a.expired) return;
-      if (extWins.some(w => w.name === a.name)) return say(`${a.name} đang mở ngoài bằng Roblox`, 'Cảnh báo');
-      const i = free();
-      if (i > 8) return say('Hết slot (tối đa 9 cửa sổ)', 'Cảnh báo');
-      a.out = !S.auto; a.slot = i; S.max = null;
-      say(S.auto ? `Đã mở ${S.anon ? 'tài khoản' : a.name} vào Slot 0${i+1}` : 'Tắt tự nhúng: cửa sổ Roblox mới sẽ mở riêng');
-    }
-
-    function slot(i) {
-      const a = at(i);
-      if (!a || a.out) return `<div class="slot empty"><b>SLOT 0${i+1}</b><span>Trống · mở Roblox sẽ tự nhúng vào đây</span></div>`;
-      return `<div class="slot ${S.focus===i?'focus':''}" data-slot="${i}"><div class="head" data-head="${i}"><b>SLOT 0${i+1}</b><b class="name">${nm(a)}</b><span>${S.saver&&S.focus!==i?'420 MB · 3%':'780 MB · 12%'}</span>${btn('swap:'+i,'↻',S.swap!==null?'ac':'')}${btn('shot:'+i,'Chụp')}${btn('pop:'+i,'Tách')}${btn('close:'+i,'✕')}</div><div class="game" data-a="focus:${i}"><strong>Cửa sổ Roblox #${i+1}</strong><span class="pill">${S.res?'Giữ tỉ lệ 16:9':'Giãn đầy khung'}</span></div></div>`;
-    }
-
-    function bar() {
-      const tg = (a,l,on,w,c='g',sp='') => btn(a,l,`t ${on?c:''} ${sp}`,`style="flex:${w}"`);
-      const b = (a,l,w,c='') => btn(a,l,c,`style="flex:${w}"`), o = v => v ? 'BẬT' : 'TẮT';
-      return `<div class="bar">${b('add','+ Thêm tài khoản',170,'ac')}${b('launch','Mở Roblox',130)}${b('all',S.group?'Mở nhóm':'Mở tất cả',120)}${b('closeall',S.group?'Đóng nhóm':'Đóng tất cả',120)}${b('group','Nhóm ▾',105)}<input id="place" style="flex:200" placeholder="ID hoặc link game" value="${esc(S.place)}">${tg('auto','Tự nhúng: '+o(S.auto),S.auto,140,'g','sp')}${b('release',acc.some(a=>a.out)?'Nhúng lại':'Trả tất cả ra',120)}${tg('res','Render: '+RES[S.res],S.res,165,'b','sp')}${tg('hover','Hover: '+o(S.hover),S.hover,120,'g','sp')}${tg('sound','Âm: '+o(S.sound),S.sound,105)}${tg('vm','Chuột ảo: '+o(S.vm),S.vm,135)}${tg('lock','Khóa: '+o(S.lock),S.lock,110,'r')}${b('side','Sidebar',110,'sp')}${b('grid:','Auto',70,'sp '+(S.pref===null?'ac':''))}${P.map((p,k)=>btn('grid:'+k,p.join('×'),S.pref!==null&&pick()===k?'ac':'',`style="flex:58" ${k<4&&p[0]*p[1]<need()?'disabled':''}`)).join('')}${b('log','>_',60,'sp')}${b('settings','⚙ Cài đặt',120,'sp')}${b('menu','⋯',60)}</div>`;
-    }
-
-    function pick() { let k = S.pref || 0; while (k < 4 && P[k][0]*P[k][1] < need()) k++; return k; }
-
-    function side() {
-      const w = SIDE_W[S.sideIdx] || 380;
-      const hubCards = shown().map(a => {
-        const dup = extWins.some(x => x.name === a.name);
-        return `<div class="card"><div class="row"><b>${nm(a)}</b><span>${a.slot!==null?'Đang mở':dup?'Đang mở ngoài':'Chưa mở'}</span></div><div>[${esc(a.group)}] ${esc(a.note||'')}</div><div class="row">${(a.slot!==null||dup)?'<button disabled>Đang mở</button>':btn('open:'+a.id,'Mở','ac')}<span>${btn('edit:'+a.id,'Sửa')} ${btn('del:'+a.id,'Xóa')}</span></div></div>`;
-      }).join('') || '<p>Chưa có tài khoản nào</p>';
-      const extCards = extWins.map((x, idx) => `<div class="card"><div class="row"><b>${S.anon?'••••••':esc(x.name)}</b><span>PID ${x.pid}</span></div><div>${esc(x.game)} · ${x.ram} · ${x.cpu} · Slot 0${x.slot+1}</div><div class="row">${btn('focus:'+x.slot,'Focus')}${btn('closeext:'+idx,'Đóng')}</div></div>`).join('') || '<p>Chưa có cửa sổ mở ngoài</p>';
-      return `<div class="side" style="width:${w}px"><div class="row"><b>${S.group?'Nhóm: '+esc(S.group):'Sidebar ('+w+'px)'}</b>${btn('side','✕')}</div><div class="card"><b>Tài khoản trong hub (${shown().length})</b>${hubCards}</div><div class="card"><b>Mở bằng Roblox (${extWins.length})</b>${extCards}</div></div>`;
-    }
-
-    function settingsModal() {
-      if (!S.settings) return '';
-      const o = v => v ? 'BẬT' : 'TẮT';
-      let body = '';
-      if (S.settingsTab === 'general') {
-        body = `<div class="two">${btn('auto','Tự nhúng: '+o(S.auto),S.auto?'ac':'')}${btn('hover','Hover: '+o(S.hover),S.hover?'ac':'')}${btn('vm','Chuột ảo: '+o(S.vm),S.vm?'ac':'')}${btn('lock','Khóa: '+o(S.lock),S.lock?'ac':'')}${btn('saver','Tiết kiệm: '+o(S.saver),S.saver?'ac':'')}${btn('rejoin','Tự vào lại: '+o(S.rejoin),S.rejoin?'ac':'')}${btn('anon','Ẩn danh: '+o(S.anon),S.anon?'ac':'')}</div>`;
-      } else if (S.settingsTab === 'theme') {
-        body = `<div class="card"><b>Chủ đề</b><div class="row">${Object.entries(TH).map(([v,t])=>btn('theme:'+v,(S.theme==v?'✓ ':'')+t,S.theme==v?'ac':'')).join('')}</div></div><div class="card"><b>Độ rộng sidebar</b><div class="row">${SIDE_W.map((px,idx)=>btn('sidew:'+idx,px+'px',S.sideIdx===idx?'ac':'')).join('')}</div></div>`;
-      } else {
-        body = `<div class="row">${btn('log','Mở / Đóng khung nhật ký','ac')}${btn('clear','Xóa nhật ký')}${btn('copy','Chép nhật ký')}</div><div class="card"><pre>${lines() || 'Chưa có log'}</pre></div>`;
-      }
-      return `<div class="settings-backdrop"><div class="settings-modal"><div class="settings-head"><b>Cài đặt Roblox Hub</b>${btn('settings','✕')}</div><div class="settings-nav">${btn('stab:general','⚙ Chung',S.settingsTab==='general'?'ac':'')}${btn('stab:theme','🎨 Giao diện',S.settingsTab==='theme'?'ac':'')}${btn('stab:log','📄 Nhật ký',S.settingsTab==='log'?'ac':'')}</div><div class="settings-body">${body}</div></div></div>`;
-    }
-
-    const lines = () => S.logs.filter(l => (S.tab==='Tất cả'||l[2]===S.tab) && l[1].toLowerCase().includes(S.q.toLowerCase())).map(l => `<div>${l[0]} ${esc(S.anon?l[1].replace(/NguoiChoi_\d+/g,'••••••'):l[1])}</div>`).join('');
-
-    function draw() {
-      const k = pick(), [c,r] = P[k], n = need(), open_ = acc.filter(a => a.slot !== null && !a.out).length;
-      let cells = [...Array(c*r).keys()];
-      if (S.max !== null && at(S.max)) cells = [S.max]; else if (k === 2 && (n === 2 || n === 3)) cells = cells.slice(0, n);
-      const one = cells.length === 1, cols = one ? 1 : c, rows = one ? 1 : r;
-      app.dataset.t = S.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 1 : 2);
-      app.className = S.sound ? 'snd' : '';
-      app.innerHTML = `<div class="title"><div class="title-brand"><img src="./assets/icon.ico" alt="icon" /><b>Roblox Hub</b></div><span>— ▢ ✕</span></div>${bar()}<div class="mid"><div class="stage" style="grid-template:repeat(${rows},1fr)/repeat(${cols},1fr)">${cells.map(slot).join('')}</div>${S.side?side():''}</div>${S.log?`<div class="log"><div class="row"><b>Nhật ký</b>${['Tất cả','Thông tin','Cảnh báo','Lỗi'].map(t=>btn('tab:'+t,t,S.tab===t?'ac':'')).join('')}<input id="q" placeholder="Lọc dòng" value="${esc(S.q)}">${btn('copy','Chép')}${btn('clear','Xóa')}${btn('log','✕')}</div><div class="lines">${lines()}</div></div>`:''}<div class="stat"><span>${esc(S.anon?S.status.replace(/NguoiChoi_\d+/g,'••••••'):S.status)}</span><span>Lưới: ${S.pref===null&&!n?'Auto':P[k].join('×')} • ${open_+extWins.length} cửa sổ Roblox</span></div>${settingsModal()}${S.menu?`<div class="menu">${btn('paste','Dán cookie')}${btn('settings','Mở Cài đặt')}${btn('log','Mở / Đóng Nhật ký')}</div>`:''}`;
-    }
-
-    const flip = { auto:'Tự nhúng', hover:'Hover', sound:'Âm theo ô', lock:'Khóa', saver:'Tiết kiệm', rejoin:'Tự vào lại', anon:'Ẩn danh' };
-
-    function act(cmd) {
-      const [a, v] = cmd.split(':'), i = +v, u = acc.find(x => x.id === i);
-      if (a !== 'menu') S.menu = 0;
-      if (a in flip) { S[a] ^= 1; say(`${flip[a]}: ${S[a]?'BẬT':'TẮT'}`); }
-      else if (a === 'side' || a === 'log' || a === 'menu' || a === 'settings') S[a] ^= 1;
-      else if (a === 'stab') S.settingsTab = v;
-      else if (a === 'sidew') { S.sideIdx = i; say(`Độ rộng sidebar: ${SIDE_W[i]}px`); }
-      else if (a === 'add') { const n = next++; acc.push({ id:n, name:'NguoiChoi_0'+n, group:'Phụ', slot:null, note:'' }); S.side = 1; say('Đã thêm tài khoản mẫu'); }
-      else if (a === 'launch') { const slotIdx = Math.min(8, free()); extWins.push({ pid: 18420+extWins.length+1, name: 'NguoiChoi_0'+(next+extWins.length), game: S.place || 'Lobby', ram: '590 MB', cpu: '6%', slot: slotIdx }); S.side = 1; say(`Đã ghi nhận cửa sổ mở bằng Roblox (Slot 0${slotIdx+1})`); }
-      else if (a === 'closeext') { const removed = extWins.splice(i, 1)[0]; if (removed) say(`Đã đóng cửa sổ ngoài PID ${removed.pid}`, 'Cảnh báo'); }
-      else if (a === 'open') openAcc(u);
-      else if (a === 'all') shown().forEach(openAcc);
-      else if (a === 'closeall') { if (!confirm('Đóng Roblox của các tài khoản đang hiện trong bảng?')) return; shown().forEach(x => { x.slot = null; x.out = 0; }); say('Đã đóng Roblox'); }
-      else if (a === 'close') { const x = at(i); if (x) { x.slot = null; S.max = null; say('Một cửa sổ Roblox đã đóng', 'Cảnh báo'); } }
-      else if (a === 'pop') { const x = at(i); if (x) { x.out = 1; S.max = null; say(`Đã tách cửa sổ ở Slot 0${i+1}`); } }
-      else if (a === 'release') { const back = acc.some(x => x.out); acc.forEach(x => { if (x.slot !== null) x.out = back ? 0 : 1; }); S.auto = back ? 1 : 0; say(back ? 'Đang nhúng lại các cửa sổ Roblox' : 'Đã trả toàn bộ cửa sổ Roblox ra ngoài'); }
-      else if (a === 'swap') { if (S.swap === null) S.swap = i; else { const x = at(S.swap), y = at(i); if (x && y) { x.slot = i; y.slot = S.swap; say('Đã đổi chỗ hai cửa sổ'); } S.swap = null; } }
-      else if (a === 'shot') say(`Đã chụp: Pictures\\RobloxHub\\${at(i)?.name || 'slot'} (mô phỏng)`);
-      else if (a === 'focus') { S.focus = i; say(`Đang điều khiển Slot 0${i+1}`); }
-      else if (a === 'res') { S.res = (S.res + 1) % 3; if (!S.res) S.vm = 0; say('Render: ' + RES[S.res]); }
-      else if (a === 'vm') { if (!S.res) say('Chuột ảo chỉ dùng được khi Render đang bật', 'Cảnh báo'); else { S.vm ^= 1; say('Chuột ảo ' + (S.vm ? 'BẬT' : 'TẮT')); } }
-      else if (a === 'grid') { S.pref = v === '' ? null : i; S.max = null; }
-      else if (a === 'theme') S.theme = i;
-      else if (a === 'group') { const g = ['', ...new Set(acc.map(x => x.group))]; S.group = g[(g.indexOf(S.group) + 1) % g.length]; }
-      else if (a === 'edit') { const g = prompt('Nhóm', u.group); if (g === null) return; u.group = g; u.note = prompt('Ghi chú (đừng ghi mật khẩu)', u.note || '') || ''; }
-      else if (a === 'del') { if (!confirm('Xóa tài khoản khỏi hub?')) return; acc = acc.filter(x => x !== u); say('Đã xóa tài khoản'); }
-      else if (a === 'paste') say('Bản demo không đọc clipboard', 'Cảnh báo');
-      else if (a === 'tab') S.tab = v;
-      else if (a === 'clear') S.logs = [];
-      else if (a === 'copy') navigator.clipboard?.writeText(app.querySelector('.lines')?.innerText || '').catch(() => {});
-      draw();
-    }
-
-    app.addEventListener('click', e => { const t = e.target.closest('[data-a]'); if (t) act(t.dataset.a); });
-    app.addEventListener('dblclick', e => { const h = e.target.closest('[data-head]'); if (h && !e.target.closest('button')) { S.max = S.max === null ? +h.dataset.head : null; draw(); } });
-    app.addEventListener('mouseover', e => { const x = e.target.closest('[data-slot]'); if (x && S.hover) { S.focus = +x.dataset.slot; app.querySelectorAll('.slot').forEach(n => n.classList.toggle('focus', n === x)); } });
-    app.addEventListener('input', e => { if (e.target.id === 'place') S.place = e.target.value; if (e.target.id === 'q') { S.q = e.target.value; app.querySelector('.lines').innerHTML = lines(); } });
-    app.addEventListener('change', e => { if (e.target.id === 'place') draw(); });
-    addEventListener('keydown', e => { const i = +e.key - 1; if (i >= 0 && i < 9 && !/INPUT|SELECT/.test(e.target.tagName) && at(i)) { e.preventDefault(); S.focus = i; if (S.max !== null) S.max = i; say(`Đang điều khiển Slot 0${i+1}`); draw(); } });
-
-    const fit = () => {
-      const maxW = (viewport.parentElement?.clientWidth || 1280) - 8;
-      const scale = Math.min(0.5, maxW / 2560);
-      viewport.style.setProperty('--demo-scale', scale.toFixed(4));
-    };
-    addEventListener('resize', fit);
-    say(S.status); draw(); fit();
-  </script>
+// 3. Danh sách phiên bản tự vẽ, lấy mục từ <select> ẩn
+(()=>{const sel=document.getElementById('versionSelect'),btn=document.getElementById('ddBtn'),list=document.getElementById('ddList');
+const label=()=>document.getElementById('ddText').textContent=sel.options[sel.selectedIndex]?.textContent||'';
+const show=on=>{list.hidden=!on;btn.setAttribute('aria-expanded',on)};
+btn.onclick=()=>{if(!list.hidden)return show(false);list.replaceChildren(...[...sel.options].map((o,i)=>{const b=document.createElement('button'),on=i===sel.selectedIndex;b.type='button';b.setAttribute('role','option');b.setAttribute('aria-selected',on);b.textContent=(on?'✓ ':'')+o.textContent;b.onclick=()=>{sel.selectedIndex=i;label();show(false);onSelectVersion()};return b}));show(true)};
+document.addEventListener('click',e=>{if(!e.target.closest('.dd'))show(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')show(false)});
+new MutationObserver(label).observe(sel,{childList:true});label()})();
+</script>
 </body>
 </html>

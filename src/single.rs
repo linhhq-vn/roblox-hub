@@ -135,6 +135,9 @@ pub fn mask(text: &str) -> String {
 
 /// Ctrl+1..9: đưa bàn phím sang ô tương ứng.
 pub fn focus_slot(idx: usize) {
+    if prompt::is_open() || pin::locked() {
+        return;
+    }
     let target = with_state_ref(|st| st.embedded.iter().find(|e| e.slot == idx).map(|e| e.hwnd))
         .flatten();
     if let Some(w) = target {
@@ -148,7 +151,10 @@ pub fn focus_slot(idx: usize) {
 /// Thông điệp gửi tới cửa sổ chính. true = đã xử lý.
 pub fn handle(hwnd: HWND, msg: u32, wp: WPARAM) -> bool {
     match msg {
-        WM_HUB_SHOW => tray::show(hwnd),
+        WM_HUB_SHOW => {
+            log_event("Mở hub: có người chạy thêm một bản hub");
+            tray::show(hwnd);
+        }
         WM_HUB_QUIT => tray::quit(hwnd),
         WM_HUB_SLOT => focus_slot(wp.0),
         _ => return false,

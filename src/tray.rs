@@ -11,6 +11,7 @@ const WM_TRAY: u32 = wm::WM_APP + 20;
 thread_local! {
     static ADDED: Cell<bool> = const { Cell::new(false) };
     static QUIT: Cell<bool> = const { Cell::new(false) };
+    static MENU_OWNER: Cell<isize> = const { Cell::new(0) };
 }
 
 fn data(hwnd: HWND) -> sh::NOTIFYICONDATAW {
@@ -35,6 +36,25 @@ pub fn add(hwnd: HWND) {
             *to = from;
         }
         ADDED.set(sh::Shell_NotifyIconW(sh::NIM_ADD, &d).as_bool());
+    }
+}
+
+/// Ctrl+Alt+H: ẩn hub xuống khay, bấm lần nữa thì hiện. Dùng được cả khi đang ở app khác.
+pub fn add_hotkey(hwnd: HWND) {
+    use windows::Win32::UI::Input::KeyboardAndMouse as km;
+    let keys = km::MOD_CONTROL | km::MOD_ALT | km::MOD_NOREPEAT;
+    if unsafe { km::RegisterHotKey(hwnd, 1, keys, u32::from(b'H')) }.is_err() {
+        log_event("Lỗi: không đăng ký được phím Ctrl+Alt+H (app khác đang dùng)");
+    }
+}
+
+pub fn toggle(hwnd: HWND) {
+    let shown = unsafe { wm::IsWindowVisible(hwnd).as_bool() && !wm::IsIconic(hwnd).as_bool() };
+    if shown {
+        hide(hwnd);
+        audio::silence();
+    } else {
+        show(hwnd);
     }
 }
 
@@ -77,7 +97,27 @@ pub fn notify(main: HWND, text: &str) {
     }
 }
 
+/// Ẩn hub xuống khay: trả chuột và đưa mọi cửa sổ Roblox ra khỏi màn hình.
+pub fn hide(hwnd: HWND) {
+    dropdown::close();
+    settings::close();
+    pin::lock();
+    vm_reset();
+    with_state_ref(|st| {
+        for e in st.embedded.iter().filter(|e| e.docked) {
+            panes::park(hwnd_of(e.hwnd));
+        }
+    });
+    unsafe {
+        let _ = wm::ShowWindow(hwnd, wm::SW_HIDE);
+    }
+    with_state(reposition_docked);
+}
+
 pub fn show(hwnd: HWND) {
+    if !pin::unlock(hwnd) {
+        return;
+    }
     unsafe {
         let cmd = if wm::IsIconic(hwnd).as_bool() {
             wm::SW_RESTORE
@@ -86,6 +126,51 @@ pub fn show(hwnd: HWND) {
         };
         let _ = wm::ShowWindow(hwnd, cmd);
         let _ = wm::SetForegroundWindow(hwnd);
+    }
+    with_state(reposition_docked);
+}
+
+pub fn open_releases(hwnd: HWND) {
+    let url = wide_z(GITHUB_URL);
+    unsafe {
+        sh::ShellExecuteW(
+            hwnd,
+            w!("open"),
+            PCWSTR(url.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            wm::SW_SHOWNORMAL,
+        );
+    }
+}
+
+/// Cửa sổ ẩn đứng tên cho menu khay. Menu cần một cửa sổ ở foreground thì bấm ra ngoài mới
+/// tự đóng; dùng cửa sổ chính sẽ kéo hub lên trước. Giữ lại tới khi thoát, vì hủy cửa sổ
+/// đang active thì Windows có thể chuyển active sang hub.
+fn menu_owner() -> Option<HWND> {
+    unsafe {
+        let old = hwnd_of(MENU_OWNER.get());
+        if wm::IsWindow(old).as_bool() {
+            return Some(old);
+        }
+        let inst = GetModuleHandleW(None).unwrap_or_default();
+        let owner = wm::CreateWindowExW(
+            wm::WS_EX_TOOLWINDOW,
+            w!("STATIC"),
+            PCWSTR::null(),
+            wm::WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            inst,
+            None,
+        )
+        .ok()?;
+        MENU_OWNER.set(owner.0 as isize);
+        Some(owner)
     }
 }
 
@@ -131,22 +216,42 @@ fn menu(hwnd: HWND) {
         item(6, "Thoát", true);
         let mut pt = POINT::default();
         let _ = wm::GetCursorPos(&mut pt);
-        let _ = wm::SetForegroundWindow(hwnd);
+        let state = if !visible {
+            "đang ẩn"
+        } else if wm::IsIconic(hwnd).as_bool() {
+            "đang thu nhỏ"
+        } else {
+            "đang hiện"
+        };
+        log_event(&format!("Menu khay: mở (hub {state})"));
+        let Some(owner) = menu_owner() else {
+            log_event("Menu khay: không tạo được cửa sổ phụ");
+            let _ = wm::DestroyMenu(m);
+            return;
+        };
+        let _ = wm::SetForegroundWindow(owner);
         let picked = wm::TrackPopupMenu(
             m,
-            wm::TPM_RETURNCMD | wm::TPM_RIGHTBUTTON,
+            wm::TPM_RETURNCMD | wm::TPM_BOTTOMALIGN | wm::TPM_RIGHTALIGN,
             pt.x,
             pt.y,
             0,
-            hwnd,
+            owner,
             None,
         );
         let _ = wm::DestroyMenu(m);
+        let _ = wm::PostMessageW(owner, wm::WM_NULL, WPARAM(0), LPARAM(0));
+        if picked.0 != 0 {
+            log_event(&format!("Menu khay: chọn mục {}", picked.0));
+        } else {
+            log_event("Menu khay: đóng, không chọn");
+        }
+        // Mọi việc ngoài "Ẩn hub" đều phải mở khóa trước.
+        if picked.0 != 0 && !(picked.0 == 1 && visible) && !pin::unlock(hwnd) {
+            return;
+        }
         match picked.0 {
-            1 if visible => {
-                vm_reset();
-                let _ = wm::ShowWindow(hwnd, wm::SW_HIDE);
-            }
+            1 if visible => hide(hwnd),
             1 => show(hwnd),
             2 => {
                 show(hwnd);
@@ -165,17 +270,7 @@ fn menu(hwnd: HWND) {
                     layout(st);
                 });
             }
-            5 => {
-                let url = wide_z(GITHUB_URL);
-                sh::ShellExecuteW(
-                    hwnd,
-                    w!("open"),
-                    PCWSTR(url.as_ptr()),
-                    PCWSTR::null(),
-                    PCWSTR::null(),
-                    wm::SW_SHOWNORMAL,
-                );
-            }
+            5 => open_releases(hwnd),
             7 => {
                 let answer = wm::MessageBoxW(
                     hwnd,
@@ -201,7 +296,10 @@ pub fn handle(hwnd: HWND, msg: u32, lp: LPARAM) -> bool {
         return false;
     }
     match lp.0 as u32 {
-        wm::WM_LBUTTONUP => show(hwnd),
+        wm::WM_LBUTTONUP => {
+            log_event("Mở hub: bấm chuột trái biểu tượng khay");
+            show(hwnd);
+        }
         wm::WM_RBUTTONUP => menu(hwnd),
         _ => {}
     }

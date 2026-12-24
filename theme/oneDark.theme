@@ -1,0 +1,74 @@
+# Chủ đề "One Dark Pro". Màu viết dạng #RRGGBB. Dòng bắt đầu bằng # là ghi chú.
+# Lưu file là hub đổi màu ngay. Muốn tạo chủ đề mới: chép file này, đổi tên, rồi sửa.
+ten=One Dark Pro
+# sang hoặc toi: màu thanh tiêu đề của Windows, và bộ màu dùng cho dòng bị thiếu.
+kieu=toi
+
+# ── Màu chung ──
+# Nền chính của hub
+nen_hub=#1e222a
+# Nền thanh, bảng, hộp thoại
+nen_bang=#21252b
+# Nền ô lưới
+nen_o=#23272e
+# Đường kẻ
+vien=#181a1f
+# Viền ô nhập, công tắc tắt
+vien_mem=#3e4451
+# Chữ chính
+chu=#d7dae0
+# Chữ phụ
+chu_phu=#9da3af
+# Nền thẻ
+nen_the=#2a2f38
+# Nền nút trên thanh công cụ, ô nhập
+nut=#2c313a
+# Nền nút trong sidebar và đầu ô
+nut_dam=#353b45
+# Màu nhấn: nút chính, mục đang chọn
+mau_nhan=#61afef
+# Chữ nằm trên màu nhấn
+chu_tren_nhan=#181a1f
+# Viền nút đang chọn bằng phím
+vien_chon=#61afef
+# Công tắc đang bật trên thanh, chấm trạng thái
+xanh=#98c379
+# Cảnh báo
+do=#e06c75
+# Màu tím
+tim=#c678dd
+# Nền mục bị khóa
+nen_mo=#1e222a
+# Chữ mục bị khóa
+chu_mo=#4b5263
+# Núm của công tắc gạt
+num_cong_tac=#ffffff
+
+# ── Màu riêng từng chỗ (không bắt buộc) ──
+# Bỏ dấu # đầu dòng để dùng. Không ghi thì lấy theo màu chung ở cuối dòng.
+# thanh_tren=#21252b    (theo nen_bang)
+# thanh_trang_thai=#21252b    (theo nen_bang)
+# sidebar=#21252b    (theo nen_bang)
+# dau_o=#21252b    (theo nen_bang)
+# the_tai_khoan=#2a2f38    (theo nen_the)
+# nut_thanh_tren=#2c313a    (theo nut)
+# chu_nut_thanh_tren=#d7dae0    (theo chu)
+# nut_render=#61afef    (theo mau_nhan)
+# nut_luoi_chon=#61afef    (theo mau_nhan)
+# chu_luoi_chon=#181a1f    (theo chu_tren_nhan)
+# nhan_slot=#61afef    (theo mau_nhan)
+# nut_o=#353b45    (theo nut_dam)
+# chu_nut_o=#d7dae0    (theo chu)
+# nut_mo_lai=#e06c75    (theo do)
+# chu_nut_mo_lai=#181a1f    (theo chu_tren_nhan)
+# nut_them_tai_khoan=#61afef    (theo mau_nhan)
+# chu_nut_them_tai_khoan=#181a1f    (theo chu_tren_nhan)
+# nut_mo=#61afef    (theo mau_nhan)
+# chu_nut_mo=#181a1f    (theo chu_tren_nhan)
+# nut_phu=#353b45    (theo nut_dam)
+# chu_nut_phu=#d7dae0    (theo chu)
+# chu_nut_dang_nhap_lai=#e06c75    (theo do)
+# nut_ban_moi=#61afef    (theo mau_nhan)
+# chu_nut_ban_moi=#181a1f    (theo chu_tren_nhan)
+# cong_tac_bat=#61afef    (theo mau_nhan)
+# cong_tac_tat=#3e4451    (theo vien_mem)

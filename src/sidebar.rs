@@ -9,13 +9,16 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi as gdi;
 use windows::Win32::Graphics::GdiPlus as gp;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Input::KeyboardAndMouse as km;
 use windows::Win32::UI::WindowsAndMessaging as wm;
 use windows::core::{PCWSTR, w};
 
+use super::theme::C;
 use super::*;
 
 const WIDTH_PAD: f32 = 14.0;
 const CARD_H: f32 = 96.0;
+const ID_SEARCH: usize = 2001;
 
 #[derive(Clone, Copy)]
 enum Action {
@@ -33,6 +36,8 @@ enum Action {
     FoldHub,
     FoldOutside,
     Kill(u32),
+    /// Đóng Roblox của một tài khoản trong hub.
+    CloseOne(u64),
     /// Nút mờ, không bấm được.
     Disabled,
 }
@@ -65,6 +70,12 @@ thread_local! {
     static GROUP: RefCell<String> = const { RefCell::new(String::new()) };
     static STATES: RefCell<String> = const { RefCell::new(String::new()) };
     static FOLD: Cell<(bool, bool)> = const { Cell::new((false, false)) };
+    static EDIT: Cell<isize> = const { Cell::new(0) };
+    static SEARCH: RefCell<String> = const { RefCell::new(String::new()) };
+    /// Thứ tự thẻ do người dùng kéo thả (ID tài khoản).
+    static ORDER: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    /// Đang kéo: (ID, điểm bắt đầu x, y, đã kéo đủ xa, thẻ đang nằm dưới chuột).
+    static PULL: Cell<Option<(u64, i32, i32, bool, u64)>> = const { Cell::new(None) };
     static TICKS: Cell<u32> = const { Cell::new(0) };
 }
 
@@ -98,7 +109,7 @@ pub fn create(main: HWND) {
             wm::WINDOW_EX_STYLE(0),
             w!("RobloxHubSide"),
             w!(""),
-            wm::WS_CHILD,
+            wm::WS_CHILD | wm::WS_CLIPCHILDREN,
             0,
             0,
             0,
@@ -110,6 +121,7 @@ pub fn create(main: HWND) {
         )
         .unwrap_or_default();
         PANEL.set(h.0 as isize);
+        EDIT.set(system_window::search_box(h, ID_SEARCH).0 as isize);
         let input = gp::GdiplusStartupInput {
             GdiplusVersion: 1,
             ..Default::default()
@@ -128,6 +140,19 @@ pub fn place(x: i32, y: i32, w: i32, h: i32) {
     unsafe {
         if w > 0 {
             let _ = wm::MoveWindow(panel(), x, y, w, h, false);
+            let s = scale_of(panel());
+            let frame = search_frame(s, w);
+            let (pad, th) = ((10.0 * s) as i32, (18.0 * s) as i32);
+            let edit = hwnd_of(EDIT.get());
+            wm::SendMessageW(edit, 0x0030, WPARAM(FONT.get() as usize), LPARAM(1));
+            let _ = wm::MoveWindow(
+                edit,
+                frame.left + pad,
+                (frame.top + frame.bottom - th) / 2,
+                frame.right - frame.left - 2 * pad,
+                th,
+                true,
+            );
             let _ = wm::ShowWindow(panel(), wm::SW_SHOWNA);
             repaint();
         } else {
@@ -161,6 +186,7 @@ pub fn reload() {
     // Vừa đăng nhập lại thì bỏ dấu hết hạn cũ.
     PROFILES.with(|p| p.borrow_mut().values_mut().for_each(|v| v.expired = false));
     LIST.with(|l| *l.borrow_mut() = list.clone());
+    ORDER.with(|o| *o.borrow_mut() = load_order_ids());
     reload_notes();
     accounts::refresh(list);
     repaint();
@@ -238,11 +264,95 @@ fn visible() -> Vec<accounts::Account> {
     let group = GROUP.with(|g| g.borrow().clone());
     let mut list = LIST.with(|l| l.borrow().clone());
     list.retain(|a| group.is_empty() || note_of(a.id).group == group);
+    let search = SEARCH.with(|s| s.borrow().clone());
+    list.retain(|a| {
+        let n = note_of(a.id);
+        matches(&search, &[&a.name, &n.group, &n.note])
+    });
+    let order = ORDER.with(|o| o.borrow().clone());
     list.sort_by_cached_key(|a| {
         let g = note_of(a.id).group;
-        (g.is_empty(), g)
+        // Tài khoản chưa từng kéo thả đứng sau, giữ thứ tự thêm vào.
+        let at = order.iter().position(|id| *id == a.id).unwrap_or(usize::MAX);
+        (g.is_empty(), g, at)
     });
     list
+}
+
+/// Mọi từ đã gõ đều phải có trong tên, nhóm hoặc ghi chú. Không phân biệt hoa thường.
+fn matches(search: &str, fields: &[&str]) -> bool {
+    let all = fields.join(" ").to_lowercase();
+    search.to_lowercase().split_whitespace().all(|word| all.contains(word))
+}
+
+/// Đưa `from` tới đúng vị trí của `to`.
+fn moved(mut ids: Vec<u64>, from: u64, to: u64) -> Vec<u64> {
+    let find = |ids: &[u64], id| ids.iter().position(|x| *x == id);
+    if let (Some(a), Some(b)) = (find(&ids, from), find(&ids, to)) {
+        ids.remove(a);
+        ids.insert(b, from);
+    }
+    ids
+}
+
+#[test]
+fn search_and_reorder() {
+    assert!(matches("an FARM", &["An123", "Farm", ""]));
+    assert!(!matches("binh", &["An123", "", ""]));
+    assert_eq!(moved(vec![1, 2, 3], 1, 3), vec![2, 3, 1]);
+    assert_eq!(moved(vec![1, 2, 3], 3, 1), vec![3, 1, 2]);
+}
+
+fn order_path() -> Option<PathBuf> {
+    let dir = PathBuf::from(std::env::var_os("APPDATA")?).join("RobloxHub");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join("order.txt"))
+}
+
+fn load_order_ids() -> Vec<u64> {
+    order_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.parse().ok())
+        .collect()
+}
+
+fn drop_card(from: u64, to: u64) {
+    if from == to {
+        return;
+    }
+    if note_of(from).group != note_of(to).group {
+        status("Chỉ kéo đổi chỗ trong cùng nhóm. Muốn đổi nhóm thì bấm Sửa".into());
+        return;
+    }
+    // Thứ tự đầy đủ, kể cả những thẻ đang bị lọc đi.
+    let mut all = LIST.with(|l| l.borrow().iter().map(|a| a.id).collect::<Vec<_>>());
+    let order = ORDER.with(|o| o.borrow().clone());
+    all.sort_by_key(|id| order.iter().position(|x| x == id).unwrap_or(usize::MAX));
+    let all = moved(all, from, to);
+    if let Some(p) = order_path() {
+        let text: String = all.iter().map(|id| format!("{id}\n")).collect();
+        if std::fs::write(p, text).is_err() {
+            status("Không lưu được thứ tự tài khoản".into());
+        }
+    }
+    ORDER.with(|o| *o.borrow_mut() = all);
+    repaint();
+}
+
+fn card_at(hwnd: HWND, p: POINT) -> Option<u64> {
+    let layout = build(hwnd);
+    if p.y < layout.list_top {
+        return None;
+    }
+    layout.cards.iter().find(|c| ui::inside(&c.0, p)).map(|c| c.1.id)
+}
+
+fn search_frame(s: f32, width: i32) -> RECT {
+    let px = |v: f32| (v * s) as i32;
+    let pad = px(WIDTH_PAD);
+    rect(pad, px(48.0) + px(68.0) + px(8.0) + px(84.0), width - 2 * pad, px(32.0))
 }
 
 /// Dòng trạng thái của một tài khoản và có nên tô đỏ không.
@@ -363,37 +473,43 @@ fn build(hwnd: HWND) -> Layout {
         "✕",
     )];
     let game = rect(pad, px(48.0), inner, px(68.0));
-    let y = game.bottom + px(10.0);
+    let y = game.bottom + px(8.0);
     let half = (inner - px(8.0)) / 2;
     buttons.push((
-        rect(pad, y, half, px(34.0)),
+        rect(pad, y, half, px(36.0)),
         Action::Add,
         "+ Thêm tài khoản",
     ));
     buttons.push((
-        rect(pad + half + px(8.0), y, half, px(34.0)),
+        rect(pad + half + px(8.0), y, half, px(36.0)),
         Action::OpenRoblox,
         "Mở Roblox",
     ));
     // Hàng hai: ba nút hay dùng và "⋯" cho phần còn lại.
     let all = GROUP.with(|g| g.borrow().is_empty());
     let more = px(34.0);
-    let third = (inner - more - px(18.0)) / 3;
+    let third = (inner - more - px(24.0)) / 3;
+    let searching = SEARCH.with(|s| !s.borrow().trim().is_empty());
+    let (open_label, close_label) = match (searching, all) {
+        (true, _) => ("Mở đã lọc", "Đóng đã lọc"),
+        (false, true) => ("Mở tất cả", "Đóng tất cả"),
+        (false, false) => ("Mở nhóm", "Đóng nhóm"),
+    };
     let row = [
-        (Action::OpenAll, if all { "Mở tất cả" } else { "Mở nhóm" }),
-        (Action::CloseAll, if all { "Đóng tất cả" } else { "Đóng nhóm" }),
+        (Action::OpenAll, open_label),
+        (Action::CloseAll, close_label),
         (Action::PickGroup, "Nhóm ▾"),
     ];
     for (i, (action, label)) in row.into_iter().enumerate() {
-        let x = pad + i as i32 * (third + px(6.0));
-        buttons.push((rect(x, y + px(40.0), third, px(28.0)), action, label));
+        let x = pad + i as i32 * (third + px(8.0));
+        buttons.push((rect(x, y + px(44.0), third, px(32.0)), action, label));
     }
     buttons.push((
-        rect(rc.right - pad - more, y + px(40.0), more, px(28.0)),
+        rect(rc.right - pad - more, y + px(44.0), more, px(32.0)),
         Action::More,
         "⋯",
     ));
-    let list_top = y + px(82.0);
+    let list_top = search_frame(s, rc.right).bottom + px(8.0);
     let mut cards = Vec::new();
     let (fold_hub, fold_out) = FOLD.get();
     let mut heads = Vec::new();
@@ -419,22 +535,26 @@ fn build(hwnd: HWND) -> Layout {
         let profile = PROFILES.with(|p| p.borrow().get(&a.id).cloned().unwrap_or_default());
         // Thẻ cuộn khuất dưới các nút phía trên thì không bấm được.
         if top + px(20.0) >= list_top {
-            let delete = rect(card.right - px(52.0), top + px(64.0), px(44.0), px(26.0));
+            let delete = rect(card.right - px(52.0), top + px(64.0), px(44.0), px(28.0));
             let by = top + px(64.0);
             let x = card.left + px(68.0);
             if profile.expired {
-                buttons.push((rect(x, by, px(48.0), px(26.0)), Action::Disabled, "Mở"));
+                buttons.push((rect(x, by, px(48.0), px(28.0)), Action::Disabled, "Mở"));
                 buttons.push((
-                    rect(x + px(52.0), by, px(108.0), px(26.0)),
+                    rect(x + px(52.0), by, px(108.0), px(28.0)),
                     Action::Login,
                     "Đăng nhập lại",
                 ));
             } else if RUNNING.with(|r| r.borrow().contains(&a.name)) {
-                buttons.push((rect(x, by, px(84.0), px(26.0)), Action::Disabled, "Đang mở"));
+                buttons.push((rect(x, by, px(84.0), px(28.0)), Action::Disabled, "Đang mở"));
+                // Chỉ cửa sổ do hub mở; cửa sổ mở bằng Roblox có nút Đóng ở ngăn dưới.
+                if has_hub_window(&a.name) {
+                    buttons.push((rect(x + px(92.0), by, px(56.0), px(28.0)), Action::CloseOne(a.id), "Đóng"));
+                }
             } else {
-                buttons.push((rect(x, by, px(60.0), px(26.0)), Action::Launch(a.id), "Mở"));
+                buttons.push((rect(x, by, px(60.0), px(28.0)), Action::Launch(a.id), "Mở"));
             }
-            let edit = rect(card.right - px(100.0), by, px(44.0), px(26.0));
+            let edit = rect(card.right - px(104.0), by, px(44.0), px(28.0));
             buttons.push((edit, Action::Edit(a.id), "Sửa"));
             buttons.push((delete, Action::Delete(a.id), "Xóa"));
         }
@@ -449,7 +569,7 @@ fn build(hwnd: HWND) -> Layout {
     for pid in pids {
         let card = rect(pad, at, inner, px(CARD_H));
         if at + px(20.0) >= list_top {
-            buttons.push((rect(card.right - px(58.0), at + px(64.0), px(50.0), px(26.0)), Action::Kill(pid), "Đóng"));
+            buttons.push((rect(card.right - px(58.0), at + px(64.0), px(50.0), px(28.0)), Action::Kill(pid), "Đóng"));
         }
         outside.push((card, pid));
         at += px(CARD_H + 8.0);
@@ -470,9 +590,9 @@ fn draw_image(hdc: gdi::HDC, path: Option<&Path>, r: RECT, round: bool) {
     round_box(
         hdc,
         &r,
-        if round { r.right - r.left } else { 8 },
-        c_btn(),
-        c_soft(),
+        if round { r.right - r.left } else { ui::BUTTON as i32 },
+        c_btn_down(),
+        c_btn_down(),
     );
     let Some(path) = path else {
         return;
@@ -513,11 +633,11 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
     let left = DT_LEFT | DT_VCENTER | DT_SINGLELINE | gdi::DT_END_ELLIPSIS;
     let center = DT_CENTER | DT_VCENTER | DT_SINGLELINE;
     unsafe {
-        fill(hdc, &rc, c_panel());
+        fill(hdc, &rc, theme::get(C::Sidebar));
     }
 
     for (card, account, profile) in &layout.cards {
-        round_box(hdc, card, px(10.0), c_bg(), c_soft());
+        round_box(hdc, card, px(ui::CARD), theme::get(C::TheTaiKhoan), theme::get(C::TheTaiKhoan));
         let avatar = rect(
             card.left + px(10.0),
             card.top + px(12.0),
@@ -550,7 +670,19 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
                 px(18.0),
             )
         };
-        let (state, bad) = state_of(account, profile);
+        let (mut state, bad) = state_of(account, profile);
+        if let Some(slot) = slot_of(account) {
+            state = format!("Slot {:02} · {state}", slot + 1);
+        }
+        // Thời gian đứng trước tên game để tên dài không che mất.
+        if !bad && RUNNING.with(|r| r.borrow().contains(&account.name))
+            && let Some(time) = roblox_watch::time_in_game(account.id)
+        {
+            state = match slot_of(account) {
+                Some(slot) => format!("Slot {:02} · {time} · {}", slot + 1, state_of(account, profile).0),
+                None => format!("{time} · {state}"),
+            };
+        }
         let color = if bad { c_red() } else { c_muted() };
         draw_text_at(hdc, &state, line(28.0), color, false, left);
         let n = note_of(account.id);
@@ -569,7 +701,7 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
     }
 
     for &(card, pid) in &layout.outside {
-        round_box(hdc, &card, px(10.0), c_bg(), c_soft());
+        round_box(hdc, &card, px(ui::CARD), theme::get(C::TheTaiKhoan), theme::get(C::TheTaiKhoan));
         let seen = roblox_watch::seen(pid).unwrap_or_default();
         let avatar = rect(card.left + px(10.0), card.top + px(12.0), px(48.0), px(48.0));
         draw_image(hdc, seen.avatar.as_deref().filter(|_| !single::anon()), avatar, true);
@@ -577,7 +709,10 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
         let name = if seen.name.is_empty() { format!("Roblox • PID {pid}") } else { single::mask(&seen.name) };
         draw_text_at(hdc, &name, line(10.0), c_text(), true, left);
         let game = match seen.game {
-            Some(game) => format!("Đang chơi: {game}"),
+            Some(game) => match roblox_watch::time_in_game(seen.uid) {
+                Some(time) => format!("{time} · {game}"),
+                None => format!("Đang chơi: {game}"),
+            },
             None => "Chưa vào game".into(),
         };
         draw_text_at(hdc, &game, line(32.0), c_muted(), false, left);
@@ -605,7 +740,7 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
                 bottom: layout.list_top,
                 ..rc
             },
-            c_panel(),
+            theme::get(C::Sidebar),
         );
         fill(hdc, &RECT { right: 1, ..rc }, c_border());
     }
@@ -626,7 +761,7 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
     );
 
     let g = layout.game;
-    round_box(hdc, &g, px(10.0), c_bg(), c_soft());
+    round_box(hdc, &g, px(ui::CARD), theme::get(C::TheTaiKhoan), theme::get(C::TheTaiKhoan));
     let game = GAME.with(|x| x.borrow().clone());
     let icon = rect(g.left + px(10.0), g.top + px(10.0), px(48.0), px(48.0));
     draw_image(hdc, game.icon.as_deref(), icon, false);
@@ -656,17 +791,38 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
         left,
     );
 
+    let frame = search_frame(s, rc.right);
+    round_box(hdc, &frame, px(ui::BUTTON), c_btn(), c_soft());
+    if let Some((from, _, _, true, over)) = PULL.get() {
+        let at = |id| layout.cards.iter().position(|c| c.1.id == id);
+        if let (Some(a), Some(b)) = (at(from), at(over))
+            && a != b
+        {
+            let card = layout.cards[b].0;
+            // Vạch báo chỗ thẻ sẽ nằm: trên thẻ đích khi kéo lên, dưới khi kéo xuống.
+            let y = if a > b { card.top - px(5.0) } else { card.bottom + px(2.0) };
+            if y >= layout.list_top {
+                unsafe { fill(hdc, &RECT { top: y, bottom: y + px(3.0), ..card }, c_accent()) };
+            }
+        }
+    }
+
     for (r, action, label) in &layout.buttons {
         if matches!(action, Action::FoldHub | Action::FoldOutside) {
             continue;
         }
         let (bg, fg) = match action {
-            Action::Add | Action::Launch(_) => (c_accent(), c_on_accent()),
-            Action::Login => (c_btn(), c_red()),
-            Action::Disabled => (c_btn(), c_muted()),
-            _ => (c_btn(), c_text()),
+            Action::Add => (theme::get(C::NutThemTaiKhoan), theme::get(C::ChuNutThemTaiKhoan)),
+            Action::Launch(_) => (theme::get(C::NutMo), theme::get(C::ChuNutMo)),
+            Action::Login => (theme::get(C::NutPhu), theme::get(C::ChuNutDangNhapLai)),
+            Action::Disabled => (mix(theme::get(C::NutPhu), theme::get(C::TheTaiKhoan), 45), c_muted()),
+            _ => (theme::get(C::NutPhu), theme::get(C::ChuNutPhu)),
         };
-        round_box(hdc, r, px(8.0), bg, bg);
+        let bg = match action {
+            Action::Disabled => bg,
+            _ => ui::state(hwnd, r, bg),
+        };
+        round_box(hdc, r, px(ui::BUTTON), bg, bg);
         draw_text_at(hdc, label, *r, fg, false, center);
     }
 }
@@ -698,6 +854,22 @@ fn status(text: String) {
     set_status(text);
 }
 
+/// Ô đang hiện cửa sổ của tài khoản này (mở từ hub hoặc bằng Roblox).
+fn slot_of(account: &accounts::Account) -> Option<usize> {
+    with_state_ref(|st| {
+        st.embedded.iter().find_map(|e| {
+            let mut pid = 0;
+            unsafe { wm::GetWindowThreadProcessId(hwnd_of(e.hwnd), Some(&mut pid)) };
+            let ours = match ACCOUNT_PIDS.with(|m| m.borrow().get(&pid).cloned()) {
+                Some(name) => name == account.name,
+                None => roblox_watch::seen(pid).is_some_and(|s| s.uid == account.id),
+            };
+            ours.then_some(e.slot)
+        })
+    })
+    .flatten()
+}
+
 fn usage_of(name: &str) -> Option<String> {
     ACCOUNT_PIDS.with(|m| {
         m.borrow()
@@ -707,69 +879,178 @@ fn usage_of(name: &str) -> Option<String> {
     })
 }
 
-/// Menu "⋯": các việc ít dùng.
+/// Xổ danh sách ngay dưới nút của hành động `of` trong sidebar.
+fn drop_from(of: fn(&Action) -> bool, items: Vec<dropdown::Item>) -> Option<usize> {
+    let view = panel();
+    let button = build(view).buttons.iter().find(|b| of(&b.1)).map(|b| b.0)?;
+    dropdown::show(view, button, button, items)
+}
+
+/// Danh sách "⋯": các việc ít dùng.
 fn more_menu(main: HWND) {
-    let picked = unsafe {
-        let Ok(menu) = wm::CreatePopupMenu() else {
-            return;
-        };
-        let _ = wm::AppendMenuW(menu, wm::MF_STRING, 1, w!("Dán cookie từ clipboard"));
-        let _ = wm::AppendMenuW(menu, wm::MF_STRING, 2, w!("Cài đặt…"));
-        let mut at = POINT::default();
-        let _ = wm::GetCursorPos(&mut at);
-        let _ = wm::SetForegroundWindow(main);
-        let picked = wm::TrackPopupMenu(menu, wm::TPM_RETURNCMD, at.x, at.y, 0, main, None).0;
-        let _ = wm::DestroyMenu(menu);
-        picked
-    };
+    use dropdown::Item;
+    let sets: Vec<_> = workspace::load().into_iter().take(100).collect();
+    // Bộ làm việc: 100.. = mở, 200.. = xóa.
+    let playing = sources();
+    let mut joins: Vec<Item> = playing
+        .iter()
+        .enumerate()
+        .map(|(i, s)| Item::new(300 + i, format!("Theo {} · {}", single::mask(&s.1), s.2.game)))
+        .collect();
+    if joins.is_empty() {
+        joins.push(Item::new(299, "Chưa có ai đang trong game"));
+    }
+    let mut hours: Vec<Item> = [1, 2, 4]
+        .iter()
+        .map(|&h| Item::new(400 + h, format!("Sau {h} giờ")))
+        .collect();
+    if extra::timer_on() {
+        hours.push(Item { separated: true, ..Item::new(400, "Tắt hẹn giờ") });
+    }
+    let mut items = vec![
+        Item::new(1, "Dán cookie từ clipboard"),
+        Item::new(2, "Cài đặt…"),
+        Item { separated: true, sub: joins, ..Item::new(5, "Vào cùng server ▸") },
+        Item::new(6, "Chụp tất cả ô"),
+        Item { sub: hours, ..Item::new(7, "Hẹn giờ đóng Roblox ▸") },
+        Item::new(8, "Thời gian chơi…"),
+        Item { separated: true, ..Item::new(3, "Lưu bộ làm việc đang mở…") },
+    ];
+    for (i, set) in sets.iter().enumerate() {
+        items.push(Item::new(100 + i, format!("Mở bộ: {}", set.name)));
+    }
+    if !sets.is_empty() {
+        let remove = sets.iter().enumerate().map(|(i, s)| Item::new(200 + i, format!("Xóa: {}", s.name)));
+        items.push(Item { sub: remove.collect(), ..Item::new(4, "Xóa bộ làm việc ▸") });
+    }
+    let picked = drop_from(|a| matches!(a, Action::More), items);
     match picked {
-        1 => match accounts::add_from_clipboard(main) {
+        Some(1) => match accounts::add_from_clipboard(main) {
             Ok(()) => status("Đang kiểm tra cookie vừa dán…".into()),
             Err(e) => status(e),
         },
-        2 => settings::open(main),
+        Some(2) => settings::open(main),
+        Some(3) => workspace::save_current(main),
+        Some(6) => shot::take_all(),
+        Some(n @ 300..400) => {
+            if let Some(source) = playing.get(n - 300) {
+                join_same_server(source);
+            }
+        }
+        Some(n @ 400..500) => extra::set_timer(n as u64 - 400),
+        Some(8) => extra::show_stats(main),
+        Some(n @ 100..200) => {
+            if let Some(set) = sets.get(n - 100) {
+                workspace::open(&set.name);
+            }
+        }
+        Some(n @ 200..300) => {
+            if let Some(set) = sets.get(n - 200) {
+                workspace::remove(main, &set.name);
+            }
+        }
         _ => {}
     }
 }
 
 /// Bảng chọn: lọc theo nhóm, hoặc đặt nhóm cho một tài khoản.
 fn pick_group(main: HWND) {
+    use dropdown::Item;
     let all = groups();
     let list = LIST.with(|l| l.borrow().clone());
     let now = GROUP.with(|g| g.borrow().clone());
-    let picked = unsafe {
-        let Ok(menu) = wm::CreatePopupMenu() else {
-            return;
-        };
-        let item = |id: usize, text: &str, checked: bool| {
-            let text = wide_z(text);
-            let flags = if checked { wm::MF_CHECKED } else { wm::MF_STRING };
-            let _ = wm::AppendMenuW(menu, flags, id, PCWSTR(text.as_ptr()));
-        };
-        item(1, "Tất cả tài khoản", now.is_empty());
-        for (i, g) in all.iter().enumerate() {
-            item(2 + i, g, *g == now);
-        }
-        let _ = wm::AppendMenuW(menu, wm::MF_SEPARATOR, 0, PCWSTR::null());
-        for (i, a) in list.iter().enumerate() {
-            item(1000 + i, &format!("Đặt nhóm cho {}…", single::mask(&a.name)), false);
-        }
-        let mut at = POINT::default();
-        let _ = wm::GetCursorPos(&mut at);
-        let _ = wm::SetForegroundWindow(main);
-        let picked = wm::TrackPopupMenu(menu, wm::TPM_RETURNCMD, at.x, at.y, 0, main, None).0;
-        let _ = wm::DestroyMenu(menu);
-        picked as usize
-    };
-    if picked >= 1000 {
-        if let Some(a) = list.get(picked - 1000) {
-            notes::edit(main, a.id, &a.name);
+    let mut items = vec![Item { checked: now.is_empty(), ..Item::new(1, "Tất cả tài khoản") }];
+    for (i, g) in all.iter().enumerate() {
+        items.push(Item { checked: *g == now, ..Item::new(2 + i, g.clone()) });
+    }
+    for (i, a) in list.iter().enumerate() {
+        let text = format!("Đặt nhóm cho {} ▸", single::mask(&a.name));
+        let sub = group_items(&note_of(a.id).group, &all, 10_000 + i * 1000);
+        items.push(Item { separated: i == 0, sub, ..Item::new(1000 + i, text) });
+    }
+    let picked = drop_from(|a| matches!(a, Action::PickGroup), items).unwrap_or(0);
+    if picked >= 10_000 {
+        if let Some(a) = list.get((picked - 10_000) / 1000) {
+            assign_group(main, a, &all, picked % 1000);
         }
     } else if picked > 0 {
         let group = picked.checked_sub(2).and_then(|i| all.get(i)).cloned();
         GROUP.with(|g| *g.borrow_mut() = group.unwrap_or_default());
         SCROLL.set(0);
         repaint();
+    }
+}
+
+/// Menu con của một tài khoản. Mã mục: base+1 = nhóm mới, base+2 = bỏ nhóm, base+10.. = nhóm đã có.
+fn group_items(now: &str, all: &[String], base: usize) -> Vec<dropdown::Item> {
+    use dropdown::Item;
+    let mut items: Vec<Item> = all
+        .iter()
+        .enumerate()
+        .map(|(i, g)| Item { checked: g == now, ..Item::new(base + 10 + i, g.clone()) })
+        .collect();
+    items.push(Item { separated: !all.is_empty(), ..Item::new(base + 1, "Nhóm mới…") });
+    if !now.is_empty() {
+        items.push(Item::new(base + 2, "Bỏ khỏi nhóm"));
+    }
+    items
+}
+
+fn assign_group(main: HWND, a: &accounts::Account, all: &[String], code: usize) {
+    let group = match code {
+        1 => return notes::edit(main, a.id, &a.name),
+        2 => "",
+        n => match n.checked_sub(10).and_then(|i| all.get(i)) {
+            Some(g) => g,
+            None => return,
+        },
+    };
+    match notes::set_group(a.id, group) {
+        Ok(()) => reload_notes(),
+        Err(e) => status(format!("Không lưu được nhóm: {e}")),
+    }
+}
+
+/// (id, tên, đang chơi gì) của các tài khoản đang trong game, gồm cả cửa sổ mở bằng Roblox.
+fn sources() -> Vec<(u64, String, roblox_watch::Playing)> {
+    let open = open_accounts();
+    let mut sources: Vec<(u64, String, roblox_watch::Playing)> = LIST
+        .with(|l| l.borrow().clone())
+        .iter()
+        .filter(|a| open.contains(&a.name))
+        .filter_map(|a| Some((a.id, a.name.clone(), roblox_watch::playing(a.id)?)))
+        .filter(|s| !s.2.job.is_empty())
+        .collect();
+    for pid in outside_pids() {
+        if let Some(v) = roblox_watch::seen(pid)
+            && !sources.iter().any(|s| s.0 == v.uid)
+            && let Some(p) = roblox_watch::playing(v.uid)
+            && !p.job.is_empty()
+        {
+            sources.push((v.uid, v.name, p));
+        }
+    }
+    sources
+}
+
+/// Mở các tài khoản đang hiện trong bảng vào server của `source`.
+fn join_same_server((id, _, playing): &(u64, String, roblox_watch::Playing)) {
+    let open = open_accounts();
+    let targets: Vec<_> = visible()
+        .into_iter()
+        .filter(|a| a.id != *id && !open.contains(&a.name) && can_launch(a.id))
+        .collect();
+    if targets.is_empty() {
+        status("Không còn tài khoản nào để mở (đang mở sẵn, hết phiên hoặc bị khóa)".into());
+        return;
+    }
+    // Acc nguồn có link server riêng của đúng game này thì đi bằng link đó.
+    let private = note_of(*id).place;
+    // Server riêng không có trong danh sách công khai nên không xem được chỗ.
+    if private.split_once(':').is_some_and(|(p, _)| p == playing.place) {
+        start_accounts_at(targets, Some(private));
+    } else {
+        extra::join(targets, playing.place.clone(), playing.job.clone());
     }
 }
 
@@ -807,6 +1088,27 @@ fn run(action: Action) {
             if answer == wm::IDYES && outside_pids().contains(&pid) && close_pid(pid) {
                 vm_reset();
                 status("Đã đóng 1 cửa sổ Roblox".into());
+            }
+        }
+        Action::CloseOne(id) => {
+            let Some(a) = find(id) else {
+                return;
+            };
+            let text = wide_z(&format!(
+                "Đóng Roblox của {}? Game chưa lưu sẽ mất.",
+                single::mask(&a.name)
+            ));
+            let answer = unsafe {
+                wm::MessageBoxW(
+                    main,
+                    PCWSTR(text.as_ptr()),
+                    w!("Roblox Hub"),
+                    wm::MB_YESNO | wm::MB_ICONQUESTION,
+                )
+            };
+            if answer == wm::IDYES && close_accounts(std::slice::from_ref(&a.name)) > 0 {
+                status(format!("Đã đóng Roblox của {}", a.name));
+                repaint();
             }
         }
         Action::Add | Action::Login => {
@@ -882,27 +1184,75 @@ fn run(action: Action) {
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    ui::track(hwnd, msg, lp, |p| {
+        build(hwnd).buttons.iter().position(|(r, _, _)| ui::inside(r, p))
+    });
     unsafe {
         match msg {
             wm::WM_ERASEBKGND => LRESULT(1),
             wm::WM_PAINT => {
-                let mut ps = gdi::PAINTSTRUCT::default();
-                let hdc = gdi::BeginPaint(hwnd, &mut ps);
-                let mut rc = RECT::default();
-                let _ = wm::GetClientRect(hwnd, &mut rc);
-                // Vẽ ra bộ đệm trước cho khỏi nháy.
-                let memory = gdi::CreateCompatibleDC(hdc);
-                let bitmap = gdi::CreateCompatibleBitmap(hdc, rc.right.max(1), rc.bottom.max(1));
-                let old = gdi::SelectObject(memory, bitmap);
-                draw(memory, hwnd, rc);
-                let _ = gdi::BitBlt(hdc, 0, 0, rc.right, rc.bottom, memory, 0, 0, gdi::SRCCOPY);
-                gdi::SelectObject(memory, old);
-                let _ = gdi::DeleteObject(bitmap);
-                let _ = gdi::DeleteDC(memory);
-                let _ = gdi::EndPaint(hwnd, &ps);
+                ui::buffered(hwnd, |hdc, rc| draw(hdc, hwnd, rc));
+                LRESULT(0)
+            }
+            wm::WM_CTLCOLOREDIT => system_window::edit_colors(wp),
+            wm::WM_COMMAND if wp.0 & 0xFFFF == ID_SEARCH => {
+                // 0x300 = EN_CHANGE.
+                if wp.0 >> 16 == 0x300 {
+                    let mut buf = [0u16; 128];
+                    let edit = hwnd_of(EDIT.get());
+                    let n = wm::GetWindowTextW(edit, &mut buf);
+                    SEARCH.with(|s| *s.borrow_mut() = String::from_utf16_lossy(&buf[..n.max(0) as usize]));
+                    SCROLL.set(0);
+                    let _ = gdi::InvalidateRect(edit, None, true);
+                    repaint();
+                }
+                LRESULT(0)
+            }
+            wm::WM_LBUTTONDOWN => {
+                let p = POINT {
+                    x: (lp.0 & 0xFFFF) as i16 as i32,
+                    y: (lp.0 >> 16 & 0xFFFF) as i16 as i32,
+                };
+                if hit(hwnd, lp).is_none()
+                    && let Some(id) = card_at(hwnd, p)
+                {
+                    PULL.set(Some((id, p.x, p.y, false, id)));
+                    km::SetCapture(hwnd);
+                }
+                LRESULT(0)
+            }
+            wm::WM_MOUSEMOVE => {
+                if let Some((id, x, y, far, over)) = PULL.get() {
+                    let p = POINT {
+                        x: (lp.0 & 0xFFFF) as i16 as i32,
+                        y: (lp.0 >> 16 & 0xFFFF) as i16 as i32,
+                    };
+                    let limit = (6.0 * scale_of(hwnd)) as i32;
+                    let far = far || (p.x - x).abs() > limit || (p.y - y).abs() > limit;
+                    let next = card_at(hwnd, p).unwrap_or(over);
+                    PULL.set(Some((id, x, y, far, next)));
+                    if far {
+                        repaint();
+                    }
+                }
+                LRESULT(0)
+            }
+            wm::WM_CAPTURECHANGED => {
+                if PULL.take().is_some() {
+                    repaint();
+                }
                 LRESULT(0)
             }
             wm::WM_LBUTTONUP => {
+                // Lấy trạng thái kéo trước: ReleaseCapture gửi ngay WM_CAPTURECHANGED.
+                if let Some((from, _, _, far, over)) = PULL.take() {
+                    let _ = km::ReleaseCapture();
+                    if far {
+                        drop_card(from, over);
+                        repaint();
+                        return LRESULT(0);
+                    }
+                }
                 if let Some(action) = hit(hwnd, lp) {
                     run(action);
                 }
@@ -932,6 +1282,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             }
             wm::WM_TIMER => {
                 perf::tick();
+                extra::tick(wm::GetParent(hwnd).unwrap_or_default());
                 if OPEN.get() {
                     repaint();
                 }

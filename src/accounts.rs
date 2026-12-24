@@ -123,7 +123,7 @@ fn data_dir(var: &str) -> Option<PathBuf> {
 }
 
 // ───────────────────────────── Lưu trữ ─────────────────────────────
-fn dpapi(data: &[u8], protect: bool) -> Option<Vec<u8>> {
+pub(crate) fn dpapi(data: &[u8], protect: bool) -> Option<Vec<u8>> {
     let input = CRYPT_INTEGER_BLOB {
         cbData: data.len() as u32,
         pbData: data.as_ptr() as *mut u8,
@@ -412,7 +412,7 @@ fn base_headers(cookie: &str) -> String {
     )
 }
 
-fn json_value<'a>(body: &'a str, key: &str) -> Option<&'a str> {
+pub(crate) fn json_value<'a>(body: &'a str, key: &str) -> Option<&'a str> {
     let rest = body.split_once(&format!("\"{key}\":"))?.1.trim_start();
     match rest.strip_prefix('"') {
         Some(s) => s.split('"').next(),
@@ -525,7 +525,14 @@ fn launch_uri(account: &Account, place: Option<&str>) -> Result<String, String> 
     Ok(match place {
         Some(place) => {
             let base = "https://assetgame.roblox.com/game/PlaceLauncher.ashx";
+            // "placeId@jobId" = vào đúng server đó.
             let url = match &private {
+                None if place.contains('@') => {
+                    let (id, job) = place.split_once('@').unwrap_or_default();
+                    format!(
+                        "{base}?request=RequestGameJob&browserTrackerId={tracker}&placeId={id}&gameId={job}&isPlayTogetherGame=false"
+                    )
+                }
                 Some((id, link, access)) => format!(
                     "{base}?request=RequestPrivateGame&browserTrackerId={tracker}&placeId={id}&accessCode={access}&linkCode={link}"
                 ),
@@ -595,7 +602,7 @@ pub fn launch(accounts: Vec<(Account, Option<String>)>) {
 }
 
 // ───────────────────────────── Ảnh và tình trạng ─────────────────────────────
-fn get_text(host: &str, path: &str) -> Option<String> {
+pub(crate) fn get_text(host: &str, path: &str) -> Option<String> {
     let r = request("GET", host, path, "", &[]).ok()?;
     (r.status == 200).then(|| r.text())
 }
@@ -916,6 +923,8 @@ pub fn open_login(owner: HWND) -> Result<(), String> {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let instance = GetModuleHandleW(None).map_err(fail)?;
         let class = WNDCLASSEXW {
+            hIcon: crate::ui::app_icon(),
+            hIconSm: crate::ui::app_icon(),
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(login_proc),
             hInstance: instance.into(),

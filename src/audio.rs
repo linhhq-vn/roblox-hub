@@ -19,6 +19,8 @@ struct Want {
     managed: HashSet<u32>,
     /// PID được nghe tiếng (0 = không ô nào).
     audible: u32,
+    /// Ẩn nhanh: tắt tiếng mọi Roblox.
+    all: bool,
 }
 
 enum Cmd {
@@ -30,6 +32,12 @@ thread_local! {
     static WORKER: RefCell<Option<(Sender<Cmd>, JoinHandle<()>)>> = const { RefCell::new(None) };
     static LAST: RefCell<Want> = RefCell::new(Want::default());
     static ENABLED: Cell<Option<bool>> = const { Cell::new(None) };
+    static SILENT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Tắt tiếng mọi Roblox cho tới khi hub hiện lại.
+pub fn silence() {
+    SILENT.set(true);
 }
 
 /// Nhớ trong bộ nhớ vì được hỏi mỗi 30 ms.
@@ -104,7 +112,7 @@ fn hovered() -> Option<isize> {
         }
         let root = GetAncestor(under, GA_ROOT);
         with_state_ref(|st| {
-            if IsIconic(st.main).as_bool()
+            if hub_hidden(st.main)
                 || (root != st.main && !st.embedded.iter().any(|e| hwnd_of(e.hwnd) == root))
             {
                 return 0;
@@ -128,7 +136,14 @@ pub fn poll() {
         on,
         ..Default::default()
     };
-    if on {
+    // Hub hiện lại (bằng phím tắt hay từ khay) thì có tiếng lại.
+    if SILENT.get() && with_state_ref(|st| hub_hidden(st.main)) == Some(false) {
+        SILENT.set(false);
+    }
+    if SILENT.get() {
+        want.on = true;
+        want.all = true;
+    } else if on {
         let pid_of = |raw: isize| {
             let mut pid = 0u32;
             unsafe {
@@ -229,7 +244,8 @@ unsafe fn set_mutes(want: &Want, roblox: &HashSet<u32>) -> windows::core::Result
                     continue;
                 };
                 // Cửa sổ đã tách khỏi ô (hoặc tính năng tắt) thì có tiếng như thường.
-                let mute = want.on && want.managed.contains(&pid) && pid != want.audible;
+                let mute = want.all
+                    || (want.on && want.managed.contains(&pid) && pid != want.audible);
                 if volume.GetMute().is_ok_and(|m| m.as_bool() == mute)
                     || volume.SetMute(mute, std::ptr::null()).is_ok()
                 {

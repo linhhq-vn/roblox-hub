@@ -63,6 +63,13 @@ fn save(id: u64, new: Note) -> std::io::Result<()> {
     std::fs::rename(tmp, path)
 }
 
+/// Đổi nhóm, giữ nguyên ghi chú và game riêng. Rỗng = bỏ khỏi nhóm.
+pub fn set_group(id: u64, group: &str) -> std::io::Result<()> {
+    let mut note = load().remove(&id).unwrap_or_default();
+    note.group = group.to_string();
+    save(id, note)
+}
+
 /// ID game, link game hoặc link server riêng -> dạng lưu. None = không hiểu được.
 fn parse_target(input: &str) -> Option<String> {
     let t = input.trim();
@@ -118,6 +125,8 @@ pub fn edit(owner: HWND, id: u64, name: &str) {
     unsafe {
         let instance = GetModuleHandleW(None).unwrap_or_default();
         let class = wm::WNDCLASSEXW {
+            hIcon: ui::app_icon(),
+            hIconSm: ui::app_icon(),
             cbSize: std::mem::size_of::<wm::WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(proc),
             hInstance: instance.into(),
@@ -225,9 +234,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                         ..frame
                     };
                     draw_text(hdc, label, &above, c_text(), true, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-                    round_box(hdc, &frame, (8.0 * s) as i32, c_btn(), c_soft());
+                    round_box(hdc, &frame, (ui::BUTTON * s) as i32, c_btn(), c_soft());
                 }
-                round_box(hdc, &button, (8.0 * s) as i32, c_accent(), c_accent());
+                round_box(hdc, &button, (ui::BUTTON * s) as i32, c_accent(), c_accent());
                 draw_text(hdc, "Lưu", &button, c_on_accent(), false, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 let _ = gdi::EndPaint(hwnd, &ps);
                 LRESULT(0)

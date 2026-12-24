@@ -25,12 +25,61 @@ thread_local! {
     static CLEARED: Cell<usize> = const { Cell::new(0) };
     static TEXT: RefCell<String> = const { RefCell::new(String::new()) };
     static FRAME: Cell<(i32, i32, i32, i32)> = const { Cell::new((0, 0, 0, 0)) };
+    static SEARCH: Cell<isize> = const { Cell::new(0) };
     static EDIT_PROC: Cell<isize> = const { Cell::new(0) };
+}
+
+/// Ô tìm tài khoản ở sidebar, dùng chung kiểu và chữ gợi ý với các ô nhập khác.
+pub fn search_box(parent: HWND, id: usize) -> HWND {
+    unsafe {
+        let edit = child(parent, w!("EDIT"), "", 0x80, id);
+        SEARCH.set(edit.0 as isize);
+        add_hint(edit);
+        let _ = wm::ShowWindow(edit, wm::SW_SHOWNA);
+        edit
+    }
+}
+
+/// Gọi trong vòng lặp thông điệp. Ô nhập đang có con trỏ thì: bấm chuột ra chỗ khác
+/// trong hub hoặc Enter là thoát ô; Esc ở ô tìm thì xóa chữ rồi thoát.
+/// true = đã xử lý, không chuyển tiếp nữa.
+pub fn leave_input(msg: &wm::MSG, main: HWND) -> bool {
+    let focus = unsafe { km::GetFocus() };
+    let raw = focus.0 as isize;
+    if raw == 0 || ![GAME.get(), FILTER.get(), SEARCH.get()].contains(&raw) {
+        return false;
+    }
+    let clicked = matches!(
+        msg.message,
+        wm::WM_LBUTTONDOWN | wm::WM_RBUTTONDOWN | wm::WM_MBUTTONDOWN | wm::WM_NCLBUTTONDOWN
+    ) && msg.hwnd != focus;
+    let key = if msg.message == wm::WM_KEYDOWN && msg.hwnd == focus { msg.wParam.0 } else { 0 };
+    if key == 0x1B && raw == SEARCH.get() {
+        unsafe {
+            let _ = wm::SetWindowTextW(focus, w!(""));
+        }
+    }
+    let done = key == 0x0D || key == 0x1B;
+    if clicked || done {
+        unsafe {
+            let _ = km::SetFocus(main);
+        }
+    }
+    // Phím Enter/Esc không chuyển tiếp, để ô nhập không kêu "bíp". Cú bấm vẫn chạy như thường.
+    done
+}
+
+/// Đặt ID game trên thanh trên (EN_CHANGE sẽ lưu lại).
+pub fn set_game(place: &str) {
+    let text = wide_z(place);
+    unsafe {
+        let _ = wm::SetWindowTextW(hwnd_of(GAME.get()), PCWSTR(text.as_ptr()));
+    }
 }
 
 /// Đổi chủ đề: ô nhập và khung nhật ký là cửa sổ con nên phải tự bảo chúng vẽ lại.
 pub fn retheme() {
-    for h in [PANEL.get(), GAME.get(), FILTER.get()] {
+    for h in [PANEL.get(), GAME.get(), FILTER.get(), SEARCH.get()] {
         unsafe {
             let _ = gdi::InvalidateRect(hwnd_of(h), None, true);
         }
@@ -275,6 +324,8 @@ unsafe extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         if msg == wm::WM_PAINT && wm::GetWindowTextLengthW(hwnd) == 0 {
             let hint = if hwnd.0 as isize == GAME.get() {
                 "Nhập ID hoặc link game"
+            } else if hwnd.0 as isize == SEARCH.get() {
+                "Gõ để lọc tài khoản, nhóm, ghi chú"
             } else {
                 "Lọc dòng"
             };
@@ -446,7 +497,7 @@ fn paint(panel: HWND) {
         for (i, r) in tabs.iter().enumerate() {
             let on = TAB.get() == i;
             if on {
-                round_box(hdc, r, px(8), c_btn_down(), c_btn_down());
+                round_box(hdc, r, px(16), c_btn_down(), c_btn_down());
             }
             draw_text(
                 hdc,
@@ -461,7 +512,7 @@ fn paint(panel: HWND) {
             draw_text(hdc, label, r, c_muted(), false, center);
         }
         let frame = filter_frame(panel, rc.right);
-        round_box(hdc, &frame, px(8), c_btn(), border_of(FILTER.get()));
+        round_box(hdc, &frame, px(16), c_btn(), border_of(FILTER.get()));
         let lines = visible_lines();
         let row = px(20);
         let fit = ((rc.bottom - px(40)) / row).max(1) as usize;
