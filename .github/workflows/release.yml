@@ -77,13 +77,17 @@ jobs:
         run: |
           $pfx = Join-Path $env:RUNNER_TEMP 'robloxhub-codesign.pfx'
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
+
+          $securePass = ConvertTo-SecureString -String $env:PFX_PASS -AsPlainText -Force
+          Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\LocalMachine\Root -Password $securePass | Out-Null
+
           $sdk = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Filter signtool.exe -Recurse |
             Where-Object { $_.FullName -match '\\x64\\signtool.exe$' } | Sort-Object FullName -Descending | Select-Object -First 1
           if (-not $sdk) { throw 'Không tìm thấy signtool.exe trong Windows SDK' }
           "SIGNTOOL=$($sdk.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           & $sdk.FullName sign /f $pfx /p $env:PFX_PASS /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d 'Roblox Hub' target/release/roblox-hub.exe
           if ($LASTEXITCODE -ne 0) { throw 'Ký EXE thất bại' }
-          & $sdk.FullName verify /a /v target/release/roblox-hub.exe
+          & $sdk.FullName verify /pa /v target/release/roblox-hub.exe
           if ($LASTEXITCODE -ne 0) { throw 'Xác minh chữ ký EXE thất bại' }
       - name: Tạo bộ cài Inno Setup và ký
         env:
@@ -102,7 +106,7 @@ jobs:
           $pfx = Join-Path $env:RUNNER_TEMP 'robloxhub-codesign.pfx'
           & $env:SIGNTOOL sign /f $pfx /p $env:PFX_PASS /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d 'Roblox Hub Setup' $setup.FullName
           if ($LASTEXITCODE -ne 0) { throw 'Ký installer thất bại' }
-          & $env:SIGNTOOL verify /a /v $setup.FullName
+          & $env:SIGNTOOL verify /pa /v $setup.FullName
           if ($LASTEXITCODE -ne 0) { throw 'Xác minh chữ ký installer thất bại' }
       - name: Đóng gói EXE portable, installer và ZIP
         shell: pwsh
