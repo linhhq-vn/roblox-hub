@@ -245,6 +245,36 @@ pub fn remove(id: u64) -> Result<(), String> {
     write(&all)
 }
 
+/// (id, tên, cookie) của mọi tài khoản giải mã được, chỉ dùng để tạo file sao lưu.
+pub fn export() -> Vec<(u64, String, String)> {
+    list()
+        .into_iter()
+        .filter_map(|a| Some((a.id, a.name.clone(), cookie_of(&a)?)))
+        .collect()
+}
+
+/// Thêm tài khoản từ file sao lưu. Trả về số tài khoản đã ghi.
+pub fn import(entries: Vec<(u64, String, String)>, replace: bool) -> Result<usize, String> {
+    let _guard = lock_store();
+    let mut all = list();
+    let mut done = 0;
+    for (id, name, cookie) in entries {
+        let at = all.iter().position(|a| a.id == id);
+        if at.is_some() && !replace {
+            continue;
+        }
+        let secret = dpapi(cookie.as_bytes(), true).ok_or("Không mã hóa được cookie")?;
+        let account = Account { id, name, secret };
+        match at {
+            Some(i) => all[i] = account,
+            None => all.push(account),
+        }
+        done += 1;
+    }
+    write(&all)?;
+    Ok(done)
+}
+
 // ───────────────────────────── Gọi Roblox ─────────────────────────────
 struct Response {
     status: u32,
@@ -923,8 +953,6 @@ pub fn open_login(owner: HWND) -> Result<(), String> {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let instance = GetModuleHandleW(None).map_err(fail)?;
         let class = WNDCLASSEXW {
-            hIcon: crate::ui::app_icon(),
-            hIconSm: crate::ui::app_icon(),
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(login_proc),
             hInstance: instance.into(),
@@ -934,7 +962,7 @@ pub fn open_login(owner: HWND) -> Result<(), String> {
         };
         RegisterClassExW(&class);
         let hwnd = CreateWindowExW(
-            WINDOW_EX_STYLE(0),
+            windows::Win32::UI::WindowsAndMessaging::WS_EX_DLGMODALFRAME,
             w!("RobloxHubLogin"),
             w!("Thêm tài khoản Roblox"),
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
@@ -948,6 +976,7 @@ pub fn open_login(owner: HWND) -> Result<(), String> {
             None,
         )
         .map_err(fail)?;
+        super::apply_titlebar(hwnd);
         LOGIN.with(|l| {
             *l.borrow_mut() = Some(Login {
                 window: hwnd.0 as isize,

@@ -3,7 +3,6 @@
 use std::cell::{Cell, RefCell};
 use std::time::Instant;
 
-use windows::Win32::Graphics::Dwm::{DWMWINDOWATTRIBUTE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi as gdi;
 use windows::Win32::UI::Input::KeyboardAndMouse as km;
 use windows::Win32::UI::WindowsAndMessaging as wm;
@@ -15,6 +14,8 @@ pub struct Item {
     pub id: usize,
     pub text: String,
     pub checked: bool,
+    /// Hiện mờ, không chọn được.
+    pub disabled: bool,
     /// Kẻ một đường ngăn phía trên mục này.
     pub separated: bool,
     /// Menu con mở bên cạnh, menu mẹ vẫn giữ.
@@ -23,7 +24,7 @@ pub struct Item {
 
 impl Item {
     pub fn new(id: usize, text: impl Into<String>) -> Self {
-        Item { id, text: text.into(), checked: false, separated: false, sub: Vec::new() }
+        Item { id, text: text.into(), checked: false, disabled: false, separated: false, sub: Vec::new() }
     }
 }
 
@@ -150,9 +151,7 @@ fn create(level: usize, owner: HWND, items: Vec<Item>, x: i32, y: i32, ex: wm::W
         )
         .ok()?;
         with(level, |l| l.window = window.0 as isize);
-        // DWMWA_WINDOW_CORNER_PREFERENCE = 33, bo góc nhỏ = 3 (Windows 11; Windows 10 bỏ qua).
-        let round: u32 = 3;
-        let _ = DwmSetWindowAttribute(window, DWMWINDOWATTRIBUTE(33), &round as *const u32 as *const c_void, 4);
+        ui::round_window(window);
         Some(window)
     }
 }
@@ -240,6 +239,20 @@ fn check_outside() {
         }
         close();
     }
+}
+
+/// Hiện danh sách tại điểm `at` (tọa độ client của `owner_view`), dùng cho menu chuột phải.
+pub fn show_at(owner_view: HWND, at: POINT, items: Vec<Item>) -> Option<usize> {
+    let (width, _) = size(unsafe { wm::GetAncestor(owner_view, wm::GA_ROOT) }, &items);
+    let button = RECT { left: at.x, top: at.y, right: at.x + width, bottom: at.y };
+    let trigger = RECT { left: at.x, top: at.y, right: at.x, bottom: at.y };
+    show(owner_view, button, trigger, items)
+}
+
+/// Như `show_at` nhưng menu nằm bên trái điểm bấm, dùng cho biểu tượng ở khay.
+pub fn show_left_of(owner_view: HWND, at: POINT, items: Vec<Item>) -> Option<usize> {
+    let anchor = RECT { left: at.x, top: at.y, right: at.x, bottom: at.y };
+    show(owner_view, anchor, anchor, items)
 }
 
 /// Hiện danh sách dưới `button`, chờ người dùng chọn. `trigger` là vùng bấm để mở (bấm lại
@@ -365,9 +378,8 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
     let px = |v: f32| (v * s) as i32;
     unsafe {
         fill(hdc, &rc, c_panel());
-        let edge = gdi::CreateSolidBrush(c_soft());
-        gdi::FrameRect(hdc, &rc, edge);
-        let _ = gdi::DeleteObject(edge);
+        // Viền đi theo góc mà Windows cắt cho menu.
+        ui::round_box(hdc, &rc, px(ui::BUTTON), c_panel(), c_soft());
     }
     let format = gdi::DT_LEFT | gdi::DT_VCENTER | gdi::DT_SINGLELINE | gdi::DT_NOPREFIX;
     let level = level_of(hwnd);
@@ -375,7 +387,7 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
     for (i, r) in layout(hwnd) {
         with(level, |l| {
             let item = &l.items[i];
-            let hover = l.hover == Some(i) || open == Some(i);
+            let hover = !item.disabled && (l.hover == Some(i) || open == Some(i));
             unsafe {
                 if item.separated {
                     let y = r.top - padding(s);
@@ -390,11 +402,33 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
                     draw_text(hdc, "✓", &mark, c_accent(), true, format);
                 }
                 let text = RECT { left: r.left + px(30.0), right: r.right - px(8.0), ..r };
-                let color = if item.checked { c_accent() } else { c_text() };
+                let color = if item.disabled {
+                    mix(c_muted(), c_panel(), 50)
+                } else if item.checked {
+                    c_accent()
+                } else {
+                    c_text()
+                };
                 draw_text(hdc, &item.text, &text, color, item.checked, format);
             }
         });
     }
+    draw_scrollbar(hdc, level, rc, s);
+}
+
+/// Vạch cuộn mảnh bên phải, để biết danh sách còn mục phải lăn chuột mới thấy.
+fn draw_scrollbar(hdc: gdi::HDC, level: usize, rc: RECT, s: f32) {
+    let (len, first) = with(level, |l| (l.items.len() as i32, l.first as i32));
+    let rows = ROWS as i32;
+    if len <= rows {
+        return;
+    }
+    let (pad, w) = (padding(s), (3.0 * s) as i32);
+    let track = rc.bottom - rc.top - 2 * pad;
+    let thumb = track * rows / len;
+    let top = rc.top + pad + (track - thumb) * first / (len - rows);
+    let bar = RECT { left: rc.right - w - 2, top, right: rc.right - 2, bottom: top + thumb };
+    ui::round_box(hdc, &bar, w, c_muted(), c_muted());
 }
 
 fn item_at(hwnd: HWND, lp: LPARAM) -> Option<usize> {
@@ -407,7 +441,8 @@ fn item_at(hwnd: HWND, lp: LPARAM) -> Option<usize> {
 
 /// Chọn một mục; mục có menu con thì mở menu con.
 fn choose(level: usize, index: usize) {
-    let Some((id, has_sub)) = with(level, |l| l.items.get(index).map(|i| (i.id, !i.sub.is_empty()))) else {
+    let found = with(level, |l| l.items.get(index).filter(|i| !i.disabled).map(|i| (i.id, !i.sub.is_empty())));
+    let Some((id, has_sub)) = found else {
         return;
     };
     if has_sub {

@@ -10,7 +10,7 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Playing {
     pub game: String,
     pub place: String,
@@ -29,16 +29,24 @@ fn games() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<u64, Pla
 }
 
 pub fn game_of(user: u64) -> Option<String> {
-    games().get(&user).map(|p| p.game.clone())
+    playing(user).map(|p| p.game)
 }
 
 pub fn playing(user: u64) -> Option<Playing> {
-    games().get(&user).cloned()
+    let direct = games().get(&user).cloned();
+    // Cùng acc từng mở ở cửa sổ khác: cửa sổ đó đóng làm mất mục chung, lấy theo cửa sổ còn chạy.
+    direct.or_else(|| {
+        let map = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        map.values()
+            .filter(|s| s.uid == user)
+            .filter_map(|s| s.play.clone())
+            .max_by_key(|p| p.since)
+    })
 }
 
 /// Đã ở trong server bao lâu, dạng để hiện trên thẻ.
 pub fn time_in_game(user: u64) -> Option<String> {
-    let since = games().get(&user)?.since?;
+    let since = playing(user)?.since?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
@@ -92,6 +100,8 @@ pub struct Seen {
     pub name: String,
     pub game: Option<String>,
     pub avatar: Option<PathBuf>,
+    /// Server cửa sổ này đang ở.
+    pub play: Option<Playing>,
 }
 
 static SEEN: std::sync::Mutex<std::collections::BTreeMap<u32, Seen>> =
@@ -103,7 +113,137 @@ pub fn seen(pid: u32) -> Option<Seen> {
 
 pub fn seen_names() -> Vec<String> {
     let map = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    map.values().map(|s| s.name.clone()).filter(|n| !n.is_empty()).collect()
+    let mut names: Vec<String> = map.values().map(|s| s.name.clone()).filter(|n| !n.is_empty()).collect();
+    names.extend(native().values().map(|(l, _)| l.name.clone()));
+    names
+}
+
+/// Tài khoản app Roblox đang lưu trên máy.
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Login {
+    pub uid: String,
+    pub name: String,
+}
+
+/// Cửa sổ do hub mở: PID -> tên. Đã biết chủ nên không đoán.
+static HUB: std::sync::Mutex<std::collections::BTreeMap<u32, String>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+pub fn opened_by_hub(pid: u32, name: &str) {
+    HUB.lock().unwrap_or_else(|e| e.into_inner()).insert(pid, name.to_string());
+}
+
+/// Đoán chủ của cửa sổ mở bằng Roblox theo file đăng nhập (chung cho mọi cửa sổ).
+#[derive(Default)]
+struct Guess {
+    started: bool,
+    last: Option<Login>,
+    known: HashSet<u32>,
+    names: std::collections::BTreeMap<u32, Login>,
+}
+
+impl Guess {
+    fn update(&mut self, running: &HashSet<u32>, hub: &std::collections::BTreeMap<u32, String>, now: Option<Login>) {
+        let outside: Vec<u32> = running.iter().copied().filter(|p| !hub.contains_key(p)).collect();
+        self.names.retain(|p, _| outside.contains(p));
+        // Tên trùng acc hub đang mở: nhiều khả năng file do lần mở đó ghi.
+        let from_hub = now.as_ref().is_some_and(|l| {
+            hub.iter().any(|(p, n)| running.contains(p) && n.eq_ignore_ascii_case(&l.name))
+        });
+        let changed = self.started && now != self.last;
+        if changed && !from_hub {
+            // Đổi tài khoản: chỉ biết là cửa sổ nào khi có đúng một cửa sổ ngoài.
+            self.names.clear();
+            if let ([pid], Some(login)) = (outside.as_slice(), &now) {
+                self.names.insert(*pid, login.clone());
+            }
+        } else if let Some(login) = now.as_ref().filter(|_| !from_hub && (self.started || outside.len() == 1)) {
+            for &pid in outside.iter().filter(|p| !self.known.contains(p)) {
+                self.names.insert(pid, login.clone());
+            }
+        }
+        self.known = running.clone();
+        self.started = true;
+        self.last = now;
+    }
+}
+
+#[test]
+fn guesses_window_owner() {
+    let login = |n: &str| Some(Login { uid: "1".into(), name: n.into() });
+    let pids = |p: &[u32]| p.iter().copied().collect::<HashSet<u32>>();
+    let none = std::collections::BTreeMap::new();
+    let hub = std::collections::BTreeMap::from([(1, "a".to_string())]);
+    // Hub mở acc a, mở thêm Roblox đang lưu b, rồi đổi qua lại.
+    let mut g = Guess::default();
+    g.update(&pids(&[1]), &hub, login("a"));
+    g.update(&pids(&[1, 2]), &hub, login("b"));
+    assert_eq!(g.names[&2].name, "b");
+    g.update(&pids(&[1, 2]), &hub, None);
+    assert!(g.names.is_empty());
+    g.update(&pids(&[1, 2]), &hub, login("c"));
+    assert_eq!(g.names[&2].name, "c");
+    // Hai cửa sổ ngoài mở sẵn: không đoán.
+    let mut g = Guess::default();
+    g.update(&pids(&[2, 3]), &none, login("b"));
+    assert!(g.names.is_empty());
+    // Đóng bớt một cửa sổ không làm cửa sổ còn lại nhận tên trong file.
+    g.update(&pids(&[2]), &none, login("b"));
+    assert!(g.names.is_empty());
+}
+
+/// Tên và ảnh đã đoán cho cửa sổ chưa vào game. Chỉ để hiện, không tính là acc đang mở.
+static NATIVE: std::sync::Mutex<std::collections::BTreeMap<u32, (Login, Option<PathBuf>)>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn native() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<u32, (Login, Option<PathBuf>)>> {
+    NATIVE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Tên người chơi của cửa sổ: theo log, chưa có thì theo tài khoản app đang lưu.
+pub fn name_of_window(pid: u32) -> Option<String> {
+    seen(pid)
+        .map(|s| s.name)
+        .filter(|n| !n.is_empty())
+        .or_else(|| native().get(&pid).map(|(l, _)| l.name.clone()))
+}
+
+pub fn avatar_of_window(pid: u32) -> Option<PathBuf> {
+    match seen(pid) {
+        Some(s) => s.avatar,
+        None => native().get(&pid).and_then(|(_, avatar)| avatar.clone()),
+    }
+}
+
+fn stored_login() -> Option<Login> {
+    let dir = std::env::var_os("LOCALAPPDATA")?;
+    let file = PathBuf::from(dir).join("Roblox").join("LocalStorage").join("appStorage.json");
+    let text = std::fs::read_to_string(file).ok()?;
+    let value = |key| super::accounts::json_value(&text, key).map(str::trim).filter(|v| !v.is_empty());
+    Some(Login {
+        uid: value("UserId").unwrap_or_default().to_string(),
+        name: value("Username")?.to_string(),
+    })
+}
+
+fn name_windows(guess: &mut Guess, running: &HashSet<u32>) {
+    let hub = HUB.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    guess.update(running, &hub, stored_login());
+    let old = native().clone();
+    // Tải ảnh ngoài khóa để luồng vẽ không phải đợi mạng.
+    let fresh: std::collections::BTreeMap<_, _> = guess
+        .names
+        .iter()
+        .map(|(pid, login)| {
+            let avatar = match old.get(pid) {
+                Some((l, avatar)) if l == login => avatar.clone(),
+                _ if login.uid.is_empty() => None,
+                _ => avatar_of(&login.uid),
+            };
+            (*pid, (login.clone(), avatar))
+        })
+        .collect();
+    *native() = fresh;
 }
 
 /// Giờ tạo tiến trình, cùng đơn vị (FILETIME) với giờ tạo file.
@@ -326,6 +466,7 @@ fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>)
                 .unwrap_or_else(|| format!("Game ID {id}"))
             },
         );
+        let game = crate::games::with_sea(&game, &s.place);
         s.in_game = true;
         let playing = Playing {
             game: game.clone(),
@@ -335,20 +476,21 @@ fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>)
         };
         // Đọc lại nhiều file log: không để server cũ đè server mới hơn.
         let older = games().get(&s.uid).is_some_and(|now| now.since > playing.since);
-        if older {
-            return;
+        let window_play = Some(playing.clone());
+        if !older {
+            games().insert(s.uid, playing);
         }
-        games().insert(s.uid, playing);
         if let Some(pid) = s.pid {
             let seen = Seen {
                 uid: s.uid,
                 name: s.user.trim_start_matches('@').to_string(),
                 game: Some(game.clone()),
                 avatar: avatar_of(&s.uid.to_string()),
+                play: window_play,
             };
             SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(pid, seen);
         }
-        if s.quiet {
+        if s.quiet || older {
             return;
         }
         log_event(&format!(
@@ -356,6 +498,13 @@ fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>)
             s.user, s.place, s.job
         ));
     } else if s.in_game && is_leaving(line) {
+        if let Some(pid) = s.pid
+            && let Some(v) = SEEN.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&pid)
+            && v.play.as_ref().is_some_and(|p| !stale_leave(&p.job, p.since, &s.job, log_time(line)))
+        {
+            v.game = None;
+            v.play = None;
+        }
         let stale = games()
             .get(&s.uid)
             .is_some_and(|now| stale_leave(&now.job, now.since, &s.job, log_time(line)));
@@ -364,11 +513,6 @@ fn handle_line(s: &mut Session, line: &str, names: &mut HashMap<String, String>)
         }
         s.in_game = false;
         games().remove(&s.uid);
-        if let Some(pid) = s.pid
-            && let Some(v) = SEEN.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&pid)
-        {
-            v.game = None;
-        }
         if s.quiet {
             return;
         }
@@ -411,6 +555,7 @@ pub fn start() {
             .collect();
         let mut names = HashMap::new();
         let mut running = HashSet::new();
+        let mut guess = Guess::default();
         loop {
             if let Some(now) = roblox_pids() {
                 for pid in running.difference(&now) {
@@ -428,6 +573,7 @@ pub fn start() {
                 });
                 running = now;
             }
+            name_windows(&mut guess, &running);
             for (path, len) in player_logs() {
                 let s = sessions.entry(path.clone()).or_default();
                 if len <= s.offset {

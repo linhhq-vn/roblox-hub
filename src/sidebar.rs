@@ -16,9 +16,145 @@ use windows::core::{PCWSTR, w};
 use super::theme::C;
 use super::*;
 
-const WIDTH_PAD: f32 = 14.0;
-const CARD_H: f32 = 96.0;
 const ID_SEARCH: usize = 2001;
+const ID_JOB: usize = 2002;
+/// Chỗ cho ô Job ID và dòng kết quả, nằm giữa thẻ game và hai hàng nút.
+const JOB_ROWS: f32 = 60.0;
+
+/// Kết quả kiểm tra Job ID đang nhập.
+#[derive(Clone, Default, PartialEq)]
+enum JobState {
+    #[default]
+    Empty,
+    BadFormat,
+    Checking,
+    Done(extra::Lookup),
+}
+
+#[derive(Clone, Default)]
+struct JobCheck {
+    place: String,
+    job: String,
+    state: JobState,
+}
+
+thread_local! {
+    static JOB_EDIT: Cell<isize> = const { Cell::new(0) };
+    static JOB: RefCell<JobCheck> = RefCell::new(JobCheck::default());
+}
+
+static JOB_RESULT: std::sync::Mutex<Option<(String, String, extra::Lookup)>> = std::sync::Mutex::new(None);
+
+/// Job ID có dạng 8-4-4-4-12 ký tự hex. Chặn chữ lạ trước khi ghép vào đường dẫn.
+fn parse_job(input: &str) -> Option<String> {
+    let t = input.trim().to_ascii_lowercase();
+    let ok = t.len() == 36
+        && t.bytes().enumerate().all(|(i, c)| match i {
+            8 | 13 | 18 | 23 => c == b'-',
+            _ => c.is_ascii_hexdigit(),
+        });
+    ok.then_some(t)
+}
+
+#[test]
+fn reads_job_id() {
+    let id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    assert_eq!(parse_job(&format!("  {}  ", id.to_uppercase())).as_deref(), Some(id));
+    assert_eq!(parse_job("0f8fad5b-d9cb-469f-a165-70867728950&"), None);
+    assert_eq!(parse_job("abc"), None);
+}
+
+/// Đọc lại ô Job ID (và ID game); có gì đổi thì kiểm tra lại ở luồng nền.
+fn job_changed() {
+    let place = current_place();
+    let edit = hwnd_of(JOB_EDIT.get());
+    let mut buf = [0u16; 64];
+    let n = unsafe { wm::GetWindowTextW(edit, &mut buf) };
+    let text = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+    unsafe {
+        if km::IsWindowEnabled(edit).as_bool() == place.is_empty() {
+            let _ = km::EnableWindow(edit, !place.is_empty());
+        }
+        let _ = gdi::InvalidateRect(edit, None, true);
+    }
+    let parsed = parse_job(&text);
+    let state = if place.is_empty() || text.trim().is_empty() {
+        JobState::Empty
+    } else if parsed.is_none() {
+        JobState::BadFormat
+    } else {
+        JobState::Checking
+    };
+    let job = parsed.unwrap_or_default();
+    JOB.with(|j| {
+        *j.borrow_mut() = JobCheck { place: place.clone(), job: job.clone(), state: state.clone() }
+    });
+    if state == JobState::Checking {
+        std::thread::spawn(move || {
+            let found = extra::look_up(&place, &job, 10);
+            *JOB_RESULT.lock().unwrap_or_else(|e| e.into_inner()) = Some((place, job, found));
+        });
+    }
+    repaint();
+}
+
+/// Gọi mỗi giây: nhận kết quả kiểm tra, và kiểm tra lại khi ID game đổi.
+fn check_job() {
+    if !OPEN.get() {
+        return;
+    }
+    let result = JOB_RESULT.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some((place, job, found)) = result {
+        // Kết quả của Job ID cũ thì bỏ.
+        JOB.with(|j| {
+            let mut j = j.borrow_mut();
+            if j.place == place && j.job == job {
+                j.state = JobState::Done(found);
+            }
+        });
+        repaint();
+    }
+    if JOB.with(|j| j.borrow().place != current_place()) {
+        job_changed();
+    }
+}
+
+/// Server mà tài khoản đang ở, nếu log Roblox đã cho biết Job ID.
+fn server_of(user: u64) -> Option<roblox_watch::Playing> {
+    roblox_watch::playing(user).filter(|p| !p.job.is_empty())
+}
+
+/// "placeId@jobId" khi Job ID dùng được: tìm thấy, hoặc Roblox không cho biết.
+fn join_target() -> Option<String> {
+    JOB.with(|j| {
+        let j = j.borrow();
+        matches!(j.state, JobState::Done(extra::Lookup::Found(..) | extra::Lookup::Unknown))
+            .then(|| format!("{}@{}", j.place, j.job))
+    })
+}
+
+/// Dòng chữ dưới ô Job ID và có nên tô đỏ không.
+fn job_line() -> (String, bool) {
+    if current_place().is_empty() {
+        return (String::new(), false);
+    }
+    match JOB.with(|j| j.borrow().state.clone()) {
+        JobState::Empty => ("Nhập Job ID để hiện nút Join".into(), false),
+        JobState::BadFormat => ("Job ID không đúng dạng".into(), true),
+        JobState::Checking => ("Đang kiểm tra server…".into(), false),
+        JobState::Done(extra::Lookup::Found(playing, max)) => {
+            (format!("Có server này · {playing}/{max} người"), false)
+        }
+        JobState::Done(extra::Lookup::Missing) => ("Không có server công khai này".into(), true),
+        JobState::Done(extra::Lookup::Unknown) => ("Chưa kiểm tra được, vẫn Join được".into(), false),
+    }
+}
+
+fn job_frame(s: f32, width: i32) -> RECT {
+    let px = |v: f32| (v * s) as i32;
+    let pad = px(labels::size("/sidebar/le"));
+    rect(pad, px(48.0) + px(68.0) + px(8.0), width - 2 * pad, px(32.0))
+}
 
 #[derive(Clone, Copy)]
 enum Action {
@@ -26,6 +162,14 @@ enum Action {
     Add,
     OpenAll,
     Launch(u64),
+    /// Mở tài khoản vào server theo Job ID đang nhập.
+    Join(u64),
+    /// Chép Job ID của server tài khoản này (user id) đang chơi, và điền vào ô.
+    CopyJob(u64),
+    /// FPS và đồ họa của một acc (user id), 0 = cửa sổ mở bằng Roblox.
+    Fps(u64),
+    /// Bấm ảnh game: chọn trong các game yêu thích.
+    PickGame,
     Login,
     Delete(u64),
     Edit(u64),
@@ -122,6 +266,8 @@ pub fn create(main: HWND) {
         .unwrap_or_default();
         PANEL.set(h.0 as isize);
         EDIT.set(system_window::search_box(h, ID_SEARCH).0 as isize);
+        JOB_EDIT.set(system_window::job_box(h, ID_JOB).0 as isize);
+        let _ = km::EnableWindow(hwnd_of(JOB_EDIT.get()), !current_place().is_empty());
         let input = gp::GdiplusStartupInput {
             GdiplusVersion: 1,
             ..Default::default()
@@ -153,6 +299,10 @@ pub fn place(x: i32, y: i32, w: i32, h: i32) {
                 th,
                 true,
             );
+            let job = job_frame(s, w);
+            let job_edit = hwnd_of(JOB_EDIT.get());
+            wm::SendMessageW(job_edit, 0x0030, WPARAM(FONT.get() as usize), LPARAM(1));
+            let _ = wm::MoveWindow(job_edit, job.left + pad, (job.top + job.bottom - th) / 2, job.right - job.left - 2 * pad, th, true);
             let _ = wm::ShowWindow(panel(), wm::SW_SHOWNA);
             repaint();
         } else {
@@ -167,6 +317,7 @@ pub fn toggle() {
         GAME.with(|g| g.borrow_mut().place.clear());
         reload();
         check_game();
+        check_job();
         check_running();
     }
     with_state(layout);
@@ -351,8 +502,9 @@ fn card_at(hwnd: HWND, p: POINT) -> Option<u64> {
 
 fn search_frame(s: f32, width: i32) -> RECT {
     let px = |v: f32| (v * s) as i32;
-    let pad = px(WIDTH_PAD);
-    rect(pad, px(48.0) + px(68.0) + px(8.0) + px(84.0), width - 2 * pad, px(32.0))
+    let pad = px(labels::size("/sidebar/le"));
+    let rows = labels::size("/sidebar/nut_cao") + labels::size("/sidebar/nut_hang_hai_cao") + 16.0;
+    rect(pad, px(48.0) + px(68.0) + px(8.0) + px(JOB_ROWS) + px(rows), width - 2 * pad, px(32.0))
 }
 
 /// Dòng trạng thái của một tài khoản và có nên tô đỏ không.
@@ -465,7 +617,7 @@ fn build(hwnd: HWND) -> Layout {
     unsafe {
         let _ = wm::GetClientRect(hwnd, &mut rc);
     }
-    let pad = px(WIDTH_PAD);
+    let pad = px(labels::size("/sidebar/le"));
     let inner = rc.right - 2 * pad;
     let mut buttons = vec![(
         rect(rc.right - pad - px(28.0), px(10.0), px(28.0), px(28.0)),
@@ -473,17 +625,24 @@ fn build(hwnd: HWND) -> Layout {
         "✕",
     )];
     let game = rect(pad, px(48.0), inner, px(68.0));
-    let y = game.bottom + px(8.0);
+    buttons.push((game_icon(game, s), Action::PickGame, ""));
+    let y = game.bottom + px(8.0) + px(JOB_ROWS);
     let half = (inner - px(8.0)) / 2;
+    let main_h = labels::size("/sidebar/nut_cao");
+    let (row_y, row_h) = (y + px(main_h + 8.0), px(labels::size("/sidebar/nut_hang_hai_cao")));
+    let card_h = labels::size("/the/cao");
+    let button_h = labels::size("/the/nut_cao");
+    // Hàng nút trong thẻ luôn cách đáy thẻ 4.
+    let button_y = card_h - button_h - 4.0;
     buttons.push((
-        rect(pad, y, half, px(36.0)),
+        rect(pad, y, half, px(main_h)),
         Action::Add,
-        "+ Thêm tài khoản",
+        labels::t("/sidebar/them"),
     ));
     buttons.push((
-        rect(pad + half + px(8.0), y, half, px(36.0)),
+        rect(pad + half + px(8.0), y, half, px(main_h)),
         Action::OpenRoblox,
-        "Mở Roblox",
+        labels::t("/sidebar/mo_roblox"),
     ));
     // Hàng hai: ba nút hay dùng và "⋯" cho phần còn lại.
     let all = GROUP.with(|g| g.borrow().is_empty());
@@ -491,21 +650,21 @@ fn build(hwnd: HWND) -> Layout {
     let third = (inner - more - px(24.0)) / 3;
     let searching = SEARCH.with(|s| !s.borrow().trim().is_empty());
     let (open_label, close_label) = match (searching, all) {
-        (true, _) => ("Mở đã lọc", "Đóng đã lọc"),
-        (false, true) => ("Mở tất cả", "Đóng tất cả"),
-        (false, false) => ("Mở nhóm", "Đóng nhóm"),
+        (true, _) => (labels::t("/sidebar/mo_loc"), labels::t("/sidebar/dong_loc")),
+        (false, true) => (labels::t("/sidebar/mo_tat_ca"), labels::t("/sidebar/dong_tat_ca")),
+        (false, false) => (labels::t("/sidebar/mo_nhom"), labels::t("/sidebar/dong_nhom")),
     };
     let row = [
         (Action::OpenAll, open_label),
         (Action::CloseAll, close_label),
-        (Action::PickGroup, "Nhóm ▾"),
+        (Action::PickGroup, labels::t("/sidebar/nhom")),
     ];
     for (i, (action, label)) in row.into_iter().enumerate() {
         let x = pad + i as i32 * (third + px(8.0));
-        buttons.push((rect(x, y + px(44.0), third, px(32.0)), action, label));
+        buttons.push((rect(x, row_y, third, row_h), action, label));
     }
     buttons.push((
-        rect(rc.right - pad - more, y + px(44.0), more, px(32.0)),
+        rect(rc.right - pad - more, row_y, more, row_h),
         Action::More,
         "⋯",
     ));
@@ -524,55 +683,70 @@ fn build(hwnd: HWND) -> Layout {
         *at += px(34.0);
     };
     let mut list = visible();
-    head(&mut at, fold_hub, "Tài khoản trong hub", list.len(), Action::FoldHub, &mut buttons);
+    head(&mut at, fold_hub, labels::t("/sidebar/ngan_hub"), list.len(), Action::FoldHub, &mut buttons);
     if fold_hub {
         list.clear();
     }
     for a in list {
         let top = at;
-        at += px(CARD_H + 8.0);
-        let card = rect(pad, top, inner, px(CARD_H));
+        at += px(card_h + 8.0);
+        let card = rect(pad, top, inner, px(card_h));
         let profile = PROFILES.with(|p| p.borrow().get(&a.id).cloned().unwrap_or_default());
         // Thẻ cuộn khuất dưới các nút phía trên thì không bấm được.
         if top + px(20.0) >= list_top {
-            let delete = rect(card.right - px(52.0), top + px(64.0), px(44.0), px(28.0));
-            let by = top + px(64.0);
+            let delete = rect(card.right - px(52.0), top + px(button_y), px(44.0), px(button_h));
+            let by = top + px(button_y);
             let x = card.left + px(68.0);
             if profile.expired {
-                buttons.push((rect(x, by, px(48.0), px(28.0)), Action::Disabled, "Mở"));
+                buttons.push((rect(x, by, px(48.0), px(button_h)), Action::Disabled, labels::t("/sidebar/mo")));
                 buttons.push((
-                    rect(x + px(52.0), by, px(108.0), px(28.0)),
+                    rect(x + px(52.0), by, px(108.0), px(button_h)),
                     Action::Login,
-                    "Đăng nhập lại",
+                    labels::t("/sidebar/dang_nhap_lai"),
                 ));
             } else if RUNNING.with(|r| r.borrow().contains(&a.name)) {
-                buttons.push((rect(x, by, px(84.0), px(28.0)), Action::Disabled, "Đang mở"));
+                let (action, label) = if server_of(a.id).is_some() {
+                    (Action::CopyJob(a.id), labels::t("/sidebar/lay_job"))
+                } else {
+                    (Action::Disabled, labels::t("/sidebar/dang_mo"))
+                };
+                buttons.push((rect(x, by, px(84.0), px(button_h)), action, label));
                 // Chỉ cửa sổ do hub mở; cửa sổ mở bằng Roblox có nút Đóng ở ngăn dưới.
                 if has_hub_window(&a.name) {
-                    buttons.push((rect(x + px(92.0), by, px(56.0), px(28.0)), Action::CloseOne(a.id), "Đóng"));
+                    buttons.push((rect(x + px(92.0), by, px(56.0), px(button_h)), Action::CloseOne(a.id), labels::t("/sidebar/dong")));
                 }
             } else {
-                buttons.push((rect(x, by, px(60.0), px(28.0)), Action::Launch(a.id), "Mở"));
+                buttons.push((rect(x, by, px(60.0), px(button_h)), Action::Launch(a.id), labels::t("/sidebar/mo")));
+                if !profile.blocked && join_target().is_some() {
+                    buttons.push((rect(x + px(68.0), by, px(60.0), px(button_h)), Action::Join(a.id), labels::t("/sidebar/join")));
+                }
             }
-            let edit = rect(card.right - px(104.0), by, px(44.0), px(28.0));
-            buttons.push((edit, Action::Edit(a.id), "Sửa"));
-            buttons.push((delete, Action::Delete(a.id), "Xóa"));
+            let edit = rect(card.right - px(104.0), by, px(44.0), px(button_h));
+            buttons.push((edit, Action::Edit(a.id), labels::t("/sidebar/sua")));
+            buttons.push((delete, Action::Delete(a.id), labels::t("/sidebar/xoa")));
+            buttons.push((fps_frame(card, s), Action::Fps(a.id), ""));
         }
         cards.push((card, a, profile));
     }
     let mut pids = outside_pids();
-    head(&mut at, fold_out, "Mở bằng Roblox", pids.len(), Action::FoldOutside, &mut buttons);
+    head(&mut at, fold_out, labels::t("/sidebar/ngan_ngoai"), pids.len(), Action::FoldOutside, &mut buttons);
     if fold_out {
         pids.clear();
     }
     let mut outside = Vec::new();
     for pid in pids {
-        let card = rect(pad, at, inner, px(CARD_H));
+        let card = rect(pad, at, inner, px(card_h));
         if at + px(20.0) >= list_top {
-            buttons.push((rect(card.right - px(58.0), at + px(64.0), px(50.0), px(28.0)), Action::Kill(pid), "Đóng"));
+            buttons.push((fps_frame(card, s), Action::Fps(lag::OUTSIDE), ""));
+            // Cùng vị trí và cỡ nút với thẻ tài khoản trong hub.
+            let (x, by) = (card.left + px(68.0), at + px(button_y));
+            if let Some(seen) = roblox_watch::seen(pid).filter(|v| server_of(v.uid).is_some()) {
+                buttons.push((rect(x, by, px(84.0), px(button_h)), Action::CopyJob(seen.uid), labels::t("/sidebar/lay_job")));
+            }
+            buttons.push((rect(x + px(92.0), by, px(56.0), px(button_h)), Action::Kill(pid), labels::t("/sidebar/dong")));
         }
         outside.push((card, pid));
-        at += px(CARD_H + 8.0);
+        at += px(card_h + 8.0);
     }
     Layout {
         heads,
@@ -584,6 +758,11 @@ fn build(hwnd: HWND) -> Layout {
         buttons,
         cards,
     }
+}
+
+fn game_icon(card: RECT, s: f32) -> RECT {
+    let px = |v: f32| (v * s) as i32;
+    rect(card.left + px(10.0), card.top + px(10.0), px(48.0), px(48.0))
 }
 
 fn draw_image(hdc: gdi::HDC, path: Option<&Path>, r: RECT, round: bool) {
@@ -654,19 +833,13 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
         );
         draw_text_at(hdc, &single::mask(&account.name), name, c_text(), true, left);
         if let Some(usage) = usage_of(&account.name) {
-            let at = RECT {
-                left: card.right - px(140.0),
-                right: card.right - px(8.0),
-                ..name
-            };
-            perf::ram_icon(hdc, at.left - px(20.0), (at.top + at.bottom) / 2, s);
-            draw_text_at(hdc, &usage, at, c_muted(), false, left);
+            draw_usage(hdc, &usage, *card, name, s);
         }
         let line = |y: f32| {
             rect(
                 card.left + px(68.0),
                 card.top + px(y),
-                card.right - card.left - px(76.0),
+                card.right - card.left - px(180.0),
                 px(18.0),
             )
         };
@@ -678,9 +851,11 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
         if !bad && RUNNING.with(|r| r.borrow().contains(&account.name))
             && let Some(time) = roblox_watch::time_in_game(account.id)
         {
+            // Đã có thời gian thì bỏ chữ "Đang chơi", chừa chỗ cho Sea và tên game.
+            let game = roblox_watch::game_of(account.id).unwrap_or_else(|| state_of(account, profile).0);
             state = match slot_of(account) {
-                Some(slot) => format!("Slot {:02} · {time} · {}", slot + 1, state_of(account, profile).0),
-                None => format!("{time} · {state}"),
+                Some(slot) => format!("Slot {:02} · {time} · {game}", slot + 1),
+                None => format!("{time} · {game}"),
             };
         }
         let color = if bad { c_red() } else { c_muted() };
@@ -704,10 +879,18 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
         round_box(hdc, &card, px(ui::CARD), theme::get(C::TheTaiKhoan), theme::get(C::TheTaiKhoan));
         let seen = roblox_watch::seen(pid).unwrap_or_default();
         let avatar = rect(card.left + px(10.0), card.top + px(12.0), px(48.0), px(48.0));
-        draw_image(hdc, seen.avatar.as_deref().filter(|_| !single::anon()), avatar, true);
-        let line = |y: f32| rect(card.left + px(68.0), card.top + px(y), card.right - card.left - px(132.0), px(18.0));
-        let name = if seen.name.is_empty() { format!("Roblox • PID {pid}") } else { single::mask(&seen.name) };
-        draw_text_at(hdc, &name, line(10.0), c_text(), true, left);
+        let picture = roblox_watch::avatar_of_window(pid);
+        draw_image(hdc, picture.as_deref().filter(|_| !single::anon()), avatar, true);
+        let line = |y: f32| rect(card.left + px(68.0), card.top + px(y), card.right - card.left - px(180.0), px(18.0));
+        let name = roblox_watch::name_of_window(pid)
+            .map_or_else(|| format!("Roblox • PID {pid}"), |n| single::mask(&n));
+        // Tên chừa chỗ bên phải cho RAM và CPU, giống thẻ tài khoản trong hub.
+        let top = RECT { right: card.right - px(166.0), ..line(8.0) };
+        let top = RECT { bottom: top.top + px(22.0), ..top };
+        draw_text_at(hdc, &name, top, c_text(), true, left);
+        if let Some(usage) = perf::usage(pid) {
+            draw_usage(hdc, &usage, card, top, s);
+        }
         let game = match seen.game {
             Some(game) => match roblox_watch::time_in_game(seen.uid) {
                 Some(time) => format!("{time} · {game}"),
@@ -715,7 +898,6 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
             },
             None => "Chưa vào game".into(),
         };
-        draw_text_at(hdc, &game, line(32.0), c_muted(), false, left);
         let slot = with_state_ref(|st| {
             st.embedded.iter().find(|e| {
                 let mut p = 0;
@@ -724,9 +906,9 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
             }).map(|e| e.slot)
         })
         .flatten();
-        let mut info = slot.map_or_else(String::new, |s| format!("Slot {:02}   ", s + 1));
-        info += &perf::usage(pid).unwrap_or_default();
-        draw_text_at(hdc, &info, line(54.0), c_muted(), false, left);
+        // Số ô đứng chung dòng với game, chừa hàng dưới cho nút.
+        let info = slot.map_or_else(|| game.clone(), |s| format!("Slot {:02} · {game}", s + 1));
+        draw_text_at(hdc, &info, line(28.0), c_muted(), false, left);
     }
     for (r, text) in &layout.heads {
         draw_text_at(hdc, text, *r, c_text(), true, left);
@@ -744,7 +926,7 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
         );
         fill(hdc, &RECT { right: 1, ..rc }, c_border());
     }
-    let pad = px(WIDTH_PAD);
+    let pad = px(labels::size("/sidebar/le"));
     let group = GROUP.with(|g| g.borrow().clone());
     let heading = if group.is_empty() {
         "Tài khoản".to_string()
@@ -763,7 +945,7 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
     let g = layout.game;
     round_box(hdc, &g, px(ui::CARD), theme::get(C::TheTaiKhoan), theme::get(C::TheTaiKhoan));
     let game = GAME.with(|x| x.borrow().clone());
-    let icon = rect(g.left + px(10.0), g.top + px(10.0), px(48.0), px(48.0));
+    let icon = game_icon(g, s);
     draw_image(hdc, game.icon.as_deref(), icon, false);
     let text_w = g.right - g.left - px(78.0);
     let (title, sub) = if game.place.is_empty() {
@@ -772,7 +954,7 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
             "Nhập ID ở thanh trên".to_string(),
         )
     } else {
-        (game.name.clone(), format!("ID {}", game.place))
+        (game.name.clone(), format!("ID {} · bấm ảnh để đổi", game.place))
     };
     draw_text_at(
         hdc,
@@ -793,6 +975,11 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
 
     let frame = search_frame(s, rc.right);
     round_box(hdc, &frame, px(ui::BUTTON), c_btn(), c_soft());
+    let job = job_frame(s, rc.right);
+    round_box(hdc, &job, px(ui::BUTTON), c_btn(), c_soft());
+    let (line, bad) = job_line();
+    let at = rect(job.left, job.bottom + px(2.0), job.right - job.left, px(18.0));
+    draw_text_at(hdc, &line, at, if bad { c_red() } else { c_muted() }, false, left);
     if let Some((from, _, _, true, over)) = PULL.get() {
         let at = |id| layout.cards.iter().position(|c| c.1.id == id);
         if let (Some(a), Some(b)) = (at(from), at(over))
@@ -808,12 +995,13 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
     }
 
     for (r, action, label) in &layout.buttons {
-        if matches!(action, Action::FoldHub | Action::FoldOutside) {
+        // Ảnh game và đầu ngăn đã vẽ sẵn, không tô nền nút đè lên.
+        if matches!(action, Action::FoldHub | Action::FoldOutside | Action::PickGame) {
             continue;
         }
         let (bg, fg) = match action {
             Action::Add => (theme::get(C::NutThemTaiKhoan), theme::get(C::ChuNutThemTaiKhoan)),
-            Action::Launch(_) => (theme::get(C::NutMo), theme::get(C::ChuNutMo)),
+            Action::Launch(_) | Action::Join(_) => (theme::get(C::NutMo), theme::get(C::ChuNutMo)),
             Action::Login => (theme::get(C::NutPhu), theme::get(C::ChuNutDangNhapLai)),
             Action::Disabled => (mix(theme::get(C::NutPhu), theme::get(C::TheTaiKhoan), 45), c_muted()),
             _ => (theme::get(C::NutPhu), theme::get(C::ChuNutPhu)),
@@ -823,8 +1011,23 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
             _ => ui::state(hwnd, r, bg),
         };
         round_box(hdc, r, px(ui::BUTTON), bg, bg);
-        draw_text_at(hdc, label, *r, fg, false, center);
+        match action {
+            Action::Fps(id) => draw_text_at(hdc, &fps_label(lag::profile(*id)), *r, fg, false, center),
+            _ => draw_text_at(hdc, label, *r, fg, false, center),
+        }
     }
+}
+
+/// Icon RAM kèm "x GB · y%" ở góc trên bên phải thẻ, ngang hàng với tên.
+fn draw_usage(hdc: gdi::HDC, usage: &str, card: RECT, name: RECT, s: f32) {
+    let px = |v: f32| (v * s) as i32;
+    let at = RECT {
+        left: card.right - px(140.0),
+        right: card.right - px(8.0),
+        ..name
+    };
+    perf::ram_icon(hdc, at.left - px(20.0), (at.top + at.bottom) / 2, s);
+    draw_text_at(hdc, usage, at, c_muted(), false, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }
 
 fn draw_text_at(
@@ -898,30 +1101,68 @@ fn more_menu(main: HWND) {
         .map(|(i, s)| Item::new(300 + i, format!("Theo {} · {}", single::mask(&s.1), s.2.game)))
         .collect();
     if joins.is_empty() {
-        joins.push(Item::new(299, "Chưa có ai đang trong game"));
+        joins.push(Item::new(299, labels::t("/menu/chua_ai")));
     }
     let mut hours: Vec<Item> = [1, 2, 4]
         .iter()
-        .map(|&h| Item::new(400 + h, format!("Sau {h} giờ")))
+        .map(|&h| Item::new(400 + h, labels::t("/menu/sau_gio").replace("{}", &h.to_string())))
         .collect();
     if extra::timer_on() {
-        hours.push(Item { separated: true, ..Item::new(400, "Tắt hẹn giờ") });
+        hours.push(Item { separated: true, ..Item::new(400, labels::t("/menu/tat_hen")) });
     }
-    let mut items = vec![
-        Item::new(1, "Dán cookie từ clipboard"),
-        Item::new(2, "Cài đặt…"),
-        Item { separated: true, sub: joins, ..Item::new(5, "Vào cùng server ▸") },
-        Item::new(6, "Chụp tất cả ô"),
-        Item { sub: hours, ..Item::new(7, "Hẹn giờ đóng Roblox ▸") },
-        Item::new(8, "Thời gian chơi…"),
-        Item { separated: true, ..Item::new(3, "Lưu bộ làm việc đang mở…") },
-    ];
+    let history = games::visits();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let mut recent: Vec<Item> = history
+        .iter()
+        .enumerate()
+        .map(|(i, v)| {
+            // 4 ký tự đầu Job ID để phân biệt các server của cùng một game.
+            let short: String = v.job.chars().take(4).collect();
+            // Tối đa hai tên, còn lại đếm số, để menu không quá rộng.
+            let mut who = v.users.iter().take(2).map(|u| single::mask(u)).collect::<Vec<_>>().join(", ");
+            if v.users.len() > 2 {
+                who += &format!(" +{}", v.users.len() - 2);
+            }
+            if !who.is_empty() {
+                who += " · ";
+            }
+            let game = games::with_sea(&v.game, &v.place);
+            Item::new(500 + i, format!("{who}{game} #{short} · {}", ago(now.saturating_sub(v.seen))))
+        })
+        .collect();
+    if recent.is_empty() {
+        recent.push(Item::new(599, labels::t("/menu/chua_co_server")));
+    }
+    // Thứ tự, tên và vạch ngăn lấy từ ui.json; mã số và menu con gắn theo "ma".
+    let mut items: Vec<Item> = labels::list("/menu_them")
+        .iter()
+        .filter_map(|entry| {
+            let (id, sub) = match labels::field(entry, "ma") {
+                "cookie" => (1, Vec::new()),
+                "cai_dat" => (2, Vec::new()),
+                "cung_server" => (5, std::mem::take(&mut joins)),
+                "tim_server" => (9, Vec::new()),
+                "lich_su" => (10, std::mem::take(&mut recent)),
+                "gian_cach" => (11, Vec::new()),
+                "chup" => (6, Vec::new()),
+                "hen_gio" => (7, std::mem::take(&mut hours)),
+                "thoi_gian" => (8, Vec::new()),
+                "luu_bo" => (3, Vec::new()),
+                _ => return None,
+            };
+            let separated = entry["vach"].as_bool().unwrap_or(false);
+            let checked = id == 11 && lag::stagger();
+            Some(Item { separated, sub, checked, ..Item::new(id, labels::field(entry, "ten")) })
+        })
+        .collect();
     for (i, set) in sets.iter().enumerate() {
-        items.push(Item::new(100 + i, format!("Mở bộ: {}", set.name)));
+        items.push(Item::new(100 + i, labels::t("/menu/mo_bo").replace("{}", &set.name)));
     }
     if !sets.is_empty() {
-        let remove = sets.iter().enumerate().map(|(i, s)| Item::new(200 + i, format!("Xóa: {}", s.name)));
-        items.push(Item { sub: remove.collect(), ..Item::new(4, "Xóa bộ làm việc ▸") });
+        let remove = sets.iter().enumerate().map(|(i, s)| Item::new(200 + i, format!("{}: {}", labels::t("/sidebar/xoa"), s.name)));
+        items.push(Item { sub: remove.collect(), ..Item::new(4, labels::t("/menu/xoa_bo")) });
     }
     let picked = drop_from(|a| matches!(a, Action::More), items);
     match picked {
@@ -939,6 +1180,14 @@ fn more_menu(main: HWND) {
         }
         Some(n @ 400..500) => extra::set_timer(n as u64 - 400),
         Some(8) => extra::show_stats(main),
+        Some(9) => join_roomy_server(),
+        Some(11) => ini_set("gian_cach", if lag::stagger() { "0" } else { "1" }),
+        Some(n @ 500..600) => {
+            if let Some(v) = history.get(n - 500) {
+                fill_job(&v.place, &v.job);
+                status("Đã điền server vừa chơi. Còn mở thì bấm Join ở thẻ tài khoản".into());
+            }
+        }
         Some(n @ 100..200) => {
             if let Some(set) = sets.get(n - 100) {
                 workspace::open(&set.name);
@@ -953,18 +1202,153 @@ fn more_menu(main: HWND) {
     }
 }
 
+fn ago(secs: u64) -> String {
+    if secs < 60 {
+        "vừa xong".into()
+    } else {
+        format!("{} trước", roblox_watch::duration_text(secs))
+    }
+}
+
+/// Điền ID game và ô Job ID; hub tự kiểm tra server còn mở không.
+fn fill_job(place: &str, job: &str) {
+    // Điền ID game trước: ô Job ID kiểm tra theo ID game đang có.
+    system_window::set_game(place);
+    let text = wide_z(job);
+    unsafe {
+        let _ = wm::SetWindowTextW(hwnd_of(JOB_EDIT.get()), PCWSTR(text.as_ptr()));
+    }
+}
+
+/// Bảng chọn game yêu thích. Mã mục: 1 = thêm game đang chọn, 100.. = chọn, 200.. = bỏ.
+fn pick_game() {
+    use dropdown::Item;
+    let place = current_place();
+    let list = games::favorites();
+    let mut items: Vec<Item> = list
+        .iter()
+        .enumerate()
+        .map(|(i, f)| Item { checked: f.place == place, ..Item::new(100 + i, f.name.clone()) })
+        .collect();
+    if !place.is_empty() && !list.iter().any(|f| f.place == place) {
+        items.push(Item { separated: !list.is_empty(), ..Item::new(1, labels::t("/menu/them_yeu_thich")) });
+    }
+    if !list.is_empty() {
+        let remove = list.iter().enumerate().map(|(i, f)| Item::new(200 + i, f.name.clone())).collect();
+        items.push(Item { separated: true, sub: remove, ..Item::new(2, labels::t("/menu/bo_yeu_thich")) });
+    }
+    if items.is_empty() {
+        items.push(Item::new(3, labels::t("/menu/chua_co_game")));
+    }
+    match drop_from(|a| matches!(a, Action::PickGame), items) {
+        Some(1) => {
+            let game = GAME.with(|g| g.borrow().clone());
+            let loaded = game.place == place
+                && !matches!(game.name.as_str(), "" | "Đang tải…" | "Không tải được tên game");
+            let name = if loaded { game.name } else { format!("Game {place}") };
+            match games::add_favorite(&place, &name) {
+                Ok(()) => status(format!("Đã thêm {name} vào game yêu thích")),
+                Err(e) => status(e.into()),
+            }
+        }
+        Some(n @ 100..200) => {
+            if let Some(f) = list.get(n - 100) {
+                system_window::set_game(&f.place);
+                check_game();
+                check_job();
+                status(format!("Đã đổi sang {}", f.name));
+            }
+        }
+        Some(n @ 200..300) => {
+            if let Some(f) = list.get(n - 200) {
+                match games::remove_favorite(&f.place) {
+                    Ok(()) => status(format!("Đã bỏ {} khỏi game yêu thích", f.name)),
+                    Err(e) => status(e.into()),
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn fps_name(fps: u32) -> String {
+    match fps {
+        0 => labels::t("/menu/fps_giu").into(),
+        9999 => labels::t("/menu/fps_khong_gioi_han").into(),
+        n => format!("{n} FPS"),
+    }
+}
+
+/// Nút FPS nằm ngay trên "Sửa" và "Xóa".
+fn fps_frame(card: RECT, s: f32) -> RECT {
+    let px = |v: f32| (v * s) as i32;
+    rect(card.right - px(104.0), card.top + px(33.0), px(96.0), px(26.0))
+}
+
+fn fps_label(p: lag::Profile) -> String {
+    let fps = match p.fps {
+        0 => "FPS".to_string(),
+        9999 => "Max FPS".to_string(),
+        n => format!("{n} FPS"),
+    };
+    if p.low { format!("{fps} · thấp") } else { format!("{fps} ▾") }
+}
+
+/// Bảng FPS của một thẻ. Mã mục: 1 = đồ họa thấp, 100.. = mức FPS.
+fn fps_menu(id: u64) {
+    use dropdown::Item;
+    let now = lag::profile(id);
+    let mut items: Vec<Item> = lag::FPS_CHOICES
+        .iter()
+        .enumerate()
+        .map(|(i, &fps)| Item { checked: fps == now.fps, ..Item::new(100 + i, fps_name(fps)) })
+        .collect();
+    items.push(Item { separated: true, checked: now.low, ..Item::new(1, labels::t("/menu/do_hoa_thap")) });
+    let view = panel();
+    let Some(button) = build(view).buttons.iter().find(|b| matches!(b.1, Action::Fps(x) if x == id)).map(|b| b.0) else {
+        return;
+    };
+    let new = match dropdown::show(view, button, button, items) {
+        Some(1) => lag::Profile { low: !now.low, ..now },
+        Some(n @ 100..200) => match lag::FPS_CHOICES.get(n - 100) {
+            Some(&fps) => lag::Profile { fps, ..now },
+            None => return,
+        },
+        _ => return,
+    };
+    status("Đã lưu. Đóng rồi mở lại cửa sổ để áp dụng".into());
+    lag::set_profile(id, new);
+    repaint();
+    let running = if id == lag::OUTSIDE {
+        !outside_pids().is_empty()
+    } else {
+        let open = open_accounts();
+        accounts::list().iter().any(|a| a.id == id && open.contains(&a.name))
+    };
+    if running && new != now {
+        unsafe {
+            msgbox::show(
+                wm::GetAncestor(view, wm::GA_ROOT),
+                w!("Cửa sổ đang chạy vẫn giữ FPS và đồ họa cũ, vì Roblox chỉ đọc lúc khởi động.\n\nHãy đóng cửa sổ đó rồi mở lại."),
+                w!("Roblox Hub"),
+                wm::MB_OK | wm::MB_ICONINFORMATION,
+            );
+        }
+    }
+}
+
 /// Bảng chọn: lọc theo nhóm, hoặc đặt nhóm cho một tài khoản.
 fn pick_group(main: HWND) {
     use dropdown::Item;
     let all = groups();
     let list = LIST.with(|l| l.borrow().clone());
     let now = GROUP.with(|g| g.borrow().clone());
-    let mut items = vec![Item { checked: now.is_empty(), ..Item::new(1, "Tất cả tài khoản") }];
+    let mut items = vec![Item { checked: now.is_empty(), ..Item::new(1, labels::t("/menu/tat_ca_tk")) }];
     for (i, g) in all.iter().enumerate() {
         items.push(Item { checked: *g == now, ..Item::new(2 + i, g.clone()) });
     }
     for (i, a) in list.iter().enumerate() {
-        let text = format!("Đặt nhóm cho {} ▸", single::mask(&a.name));
+        let text = labels::t("/menu/dat_nhom").replace("{}", &single::mask(&a.name));
         let sub = group_items(&note_of(a.id).group, &all, 10_000 + i * 1000);
         items.push(Item { separated: i == 0, sub, ..Item::new(1000 + i, text) });
     }
@@ -989,9 +1373,9 @@ fn group_items(now: &str, all: &[String], base: usize) -> Vec<dropdown::Item> {
         .enumerate()
         .map(|(i, g)| Item { checked: g == now, ..Item::new(base + 10 + i, g.clone()) })
         .collect();
-    items.push(Item { separated: !all.is_empty(), ..Item::new(base + 1, "Nhóm mới…") });
+    items.push(Item { separated: !all.is_empty(), ..Item::new(base + 1, labels::t("/menu/nhom_moi")) });
     if !now.is_empty() {
-        items.push(Item::new(base + 2, "Bỏ khỏi nhóm"));
+        items.push(Item::new(base + 2, labels::t("/menu/bo_nhom")));
     }
     items
 }
@@ -1054,6 +1438,25 @@ fn join_same_server((id, _, playing): &(u64, String, roblox_watch::Playing)) {
     }
 }
 
+/// Tìm một server còn đủ chỗ cho mọi tài khoản đang hiện (lọc bằng nhóm hoặc ô tìm), rồi mở vào đó.
+fn join_roomy_server() {
+    let place = current_place();
+    if place.is_empty() {
+        status("Nhập ID game trước".into());
+        return;
+    }
+    let open = open_accounts();
+    let targets: Vec<_> = visible()
+        .into_iter()
+        .filter(|a| !open.contains(&a.name) && can_launch(a.id))
+        .collect();
+    if targets.is_empty() {
+        status("Không còn tài khoản nào để mở (đang mở sẵn, hết phiên hoặc bị khóa)".into());
+        return;
+    }
+    extra::join_roomy(targets, place);
+}
+
 /// Acc này có nên tự mở lại không.
 pub fn can_launch(id: u64) -> bool {
     !PROFILES.with(|p| {
@@ -1082,7 +1485,7 @@ fn run(action: Action) {
         }
         Action::Kill(pid) => {
             let answer = unsafe {
-                wm::MessageBoxW(main, w!("Đóng cửa sổ Roblox này? Game chưa lưu sẽ mất."), w!("Roblox Hub"), wm::MB_YESNO | wm::MB_ICONQUESTION)
+                msgbox::show(main, w!("Đóng cửa sổ Roblox này? Game chưa lưu sẽ mất."), w!("Roblox Hub"), wm::MB_YESNO | wm::MB_ICONQUESTION)
             };
             // Chỉ đóng khi PID vẫn là Roblox.
             if answer == wm::IDYES && outside_pids().contains(&pid) && close_pid(pid) {
@@ -1099,7 +1502,7 @@ fn run(action: Action) {
                 single::mask(&a.name)
             ));
             let answer = unsafe {
-                wm::MessageBoxW(
+                msgbox::show(
                     main,
                     PCWSTR(text.as_ptr()),
                     w!("Roblox Hub"),
@@ -1132,6 +1535,18 @@ fn run(action: Action) {
                 start_accounts(list);
             }
         }
+        Action::CopyJob(user) => {
+            if let Some(p) = server_of(user) {
+                system_window::copy_text(panel(), &p.job);
+                fill_job(&p.place, &p.job);
+                status("Đã chép Job ID và điền vào ô".into());
+            }
+        }
+        Action::Join(id) => {
+            if let (Some(a), Some(target)) = (find(id), join_target()) {
+                start_accounts_at(vec![a], Some(target));
+            }
+        }
         Action::Launch(id) => {
             if let Some(a) = find(id) {
                 start_accounts(vec![a]);
@@ -1143,10 +1558,12 @@ fn run(action: Action) {
             }
         }
         Action::PickGroup => pick_group(main),
+        Action::PickGame => pick_game(),
+        Action::Fps(id) => fps_menu(id),
         Action::CloseAll => {
             let names: Vec<String> = visible().into_iter().map(|a| a.name).collect();
             let answer = unsafe {
-                wm::MessageBoxW(
+                msgbox::show(
                     main,
                     w!("Đóng Roblox của các tài khoản đang hiện trong bảng? Game chưa lưu sẽ mất."),
                     w!("Roblox Hub"),
@@ -1154,6 +1571,8 @@ fn run(action: Action) {
                 )
             };
             if answer == wm::IDYES {
+                // Bỏ cả những acc còn đang chờ tới lượt mở.
+                lag::cancel(Some(&names));
                 status(format!("Đã đóng {} cửa sổ Roblox", close_accounts(&names)));
             }
         }
@@ -1163,7 +1582,7 @@ fn run(action: Action) {
             };
             let text = wide_z(&format!("Xóa tài khoản {} khỏi hub?", a.name));
             let answer = unsafe {
-                wm::MessageBoxW(
+                msgbox::show(
                     main,
                     PCWSTR(text.as_ptr()),
                     w!("Roblox Hub"),
@@ -1173,6 +1592,7 @@ fn run(action: Action) {
             if answer == wm::IDYES {
                 match accounts::remove(id) {
                     Ok(()) => {
+                        lag::set_profile(id, lag::Profile::default());
                         status(format!("Đã xóa {}", a.name));
                         reload();
                     }
@@ -1194,7 +1614,14 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 ui::buffered(hwnd, |hdc, rc| draw(hdc, hwnd, rc));
                 LRESULT(0)
             }
-            wm::WM_CTLCOLOREDIT => system_window::edit_colors(wp),
+            // Ô Job ID đang khóa thì Windows hỏi màu bằng WM_CTLCOLORSTATIC.
+            wm::WM_CTLCOLOREDIT | wm::WM_CTLCOLORSTATIC => system_window::edit_colors(wp),
+            wm::WM_COMMAND if wp.0 & 0xFFFF == ID_JOB => {
+                if wp.0 >> 16 == 0x300 {
+                    job_changed();
+                }
+                LRESULT(0)
+            }
             wm::WM_COMMAND if wp.0 & 0xFFFF == ID_SEARCH => {
                 // 0x300 = EN_CHANGE.
                 if wp.0 >> 16 == 0x300 {
@@ -1282,11 +1709,13 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             }
             wm::WM_TIMER => {
                 perf::tick();
+                remote::tick();
                 extra::tick(wm::GetParent(hwnd).unwrap_or_default());
                 if OPEN.get() {
                     repaint();
                 }
                 check_game();
+                check_job();
                 check_running();
                 // Hub chạy nền lâu: 6 giờ hỏi Roblox một lần để giữ cookie còn mới.
                 TICKS.set(TICKS.get() + 1);

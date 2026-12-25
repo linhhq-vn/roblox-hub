@@ -2,8 +2,10 @@
 
 use std::cell::Cell;
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DWMWINDOWATTRIBUTE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi as gdi;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
@@ -11,7 +13,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse as km;
 use windows::Win32::UI::WindowsAndMessaging as wm;
 use windows::core::PCWSTR;
 
-use super::{c_text, fill, mix};
+use super::{c_text, fill, ini_get, ini_set, mix};
 
 /// Đường kính góc (đơn vị 96 dpi): thẻ và ô bo 12, nút bo 8.
 pub const CARD: f32 = 24.0;
@@ -23,11 +25,152 @@ thread_local! {
     static BUTTON_PROC: Cell<isize> = const { Cell::new(0) };
 }
 
-/// Logo đã nhúng vào exe bằng build.rs (tài nguyên số 1).
-pub fn app_icon() -> wm::HICON {
+/// Kiểu bo góc chọn trong Cài đặt: 0 = vuông, 1 = bo nhẹ, 2 = bo tròn. 255 = chưa đọc file.
+static CORNER: AtomicU8 = AtomicU8::new(255);
+
+pub fn corner() -> usize {
+    let mut now = CORNER.load(Ordering::Relaxed);
+    if now == 255 {
+        now = ini_get("bo_goc").and_then(|v| v.parse().ok()).filter(|v| *v <= 2).unwrap_or(2);
+        CORNER.store(now, Ordering::Relaxed);
+    }
+    now as usize
+}
+
+pub fn set_corner(kind: usize) {
+    let kind = kind.min(2);
+    ini_set("bo_goc", &kind.to_string());
+    CORNER.store(kind as u8, Ordering::Relaxed);
+}
+
+/// Đường kính góc theo kiểu đang chọn.
+pub fn scaled_corner(diameter: i32) -> i32 {
+    diameter * corner() as i32 / 2
+}
+
+/// DWMWA_WINDOW_CORNER_PREFERENCE cho cửa sổ và menu. Windows chỉ cho ba mức: 1 = vuông,
+/// 3 = bo nhỏ (4), 2 = bo (8). Windows 10 bỏ qua.
+pub fn round_window(window: HWND) {
+    let preference: u32 = [1, 3, 2][corner()];
+    unsafe {
+        let _ = DwmSetWindowAttribute(window, DWMWINDOWATTRIBUTE(33), &preference as *const u32 as *const c_void, 4);
+    }
+}
+
+/// Một nét: nửa độ dày và các điểm nối nhau, trong khung 18 x 18 (đơn vị 96 dpi).
+type Stroke = (f32, Vec<(f32, f32)>);
+
+/// Cung tròn thành đường gấp khúc, góc tính bằng độ, chiều kim đồng hồ từ bên phải.
+fn arc(c: (f32, f32), r: f32, from: f32, to: f32) -> Vec<(f32, f32)> {
+    (0..=24)
+        .map(|i| (from + (to - from) * i as f32 / 24.0).to_radians())
+        .map(|a| (c.0 + r * a.cos(), c.1 + r * a.sin()))
+        .collect()
+}
+
+fn dot(x: f32, y: f32, half: f32) -> Stroke {
+    (half, vec![(x, y), (x + 0.01, y)])
+}
+
+/// Biểu tượng nét dày, đầu tròn. Tự khử răng cưa vì đường của GDI bị răng cưa.
+fn strokes(hdc: gdi::HDC, center: (i32, i32), s: f32, color: COLORREF, lines: &[Stroke]) {
+    let size = (18.0 * s).ceil() as i32;
+    let (left, top) = (center.0 - size / 2, center.1 - size / 2);
+    for y in 0..size {
+        for x in 0..size {
+            let p = ((x as f32 + 0.5) / s, (y as f32 + 0.5) / s);
+            let inside = lines
+                .iter()
+                .flat_map(|(half, points)| points.windows(2).map(move |w| half - distance(p, w[0], w[1])))
+                .fold(f32::MIN, f32::max);
+            let cover = (inside * s + 0.5).clamp(0.0, 1.0);
+            if cover > 0.0 {
+                unsafe {
+                    let under = gdi::GetPixel(hdc, left + x, top + y);
+                    let _ = gdi::SetPixelV(hdc, left + x, top + y, mix(color, under, (cover * 100.0) as u32));
+                }
+            }
+        }
+    }
+}
+
+/// Dấu ">_" kiểu PowerShell.
+pub fn prompt_icon(hdc: gdi::HDC, center: (i32, i32), s: f32, color: COLORREF) {
+    let lines = [
+        (1.35, vec![(2.0, 4.0), (8.5, 9.0), (2.0, 14.0)]),
+        (1.35, vec![(10.5, 14.0), (16.0, 14.0)]),
+    ];
+    strokes(hdc, center, s, color, &lines);
+}
+
+/// Biểu tượng menu Cài đặt, theo thứ tự trang: Chung, Giao diện, Nhật ký, Giám sát, Bảo mật.
+pub fn page_icon(hdc: gdi::HDC, page: usize, center: (i32, i32), s: f32, color: COLORREF) {
+    let lines: Vec<Stroke> = match page {
+        0 => {
+            let mut v = vec![(1.5, arc((9.0, 9.0), 4.5, 0.0, 360.0))];
+            v.extend((0..8).map(|i| {
+                let (sin, cos) = (i as f32 * 45.0).to_radians().sin_cos();
+                (1.5, vec![(9.0 + 5.2 * cos, 9.0 + 5.2 * sin), (9.0 + 7.1 * cos, 9.0 + 7.1 * sin)])
+            }));
+            v
+        }
+        1 => {
+            let mut edge = arc((9.0, 9.0), 7.0, 65.0, 360.0);
+            edge.extend([(13.6, 10.4), (11.0, 10.8), (10.6, 12.6), (12.0, 15.3)]);
+            vec![(1.35, edge), dot(5.4, 9.6, 1.4), dot(7.0, 5.7, 1.4), dot(11.2, 5.7, 1.4)]
+        }
+        2 => return prompt_icon(hdc, center, s, color),
+        3 => vec![
+            (1.35, vec![(9.0, 2.0), (16.6, 15.4), (1.4, 15.4), (9.0, 2.0)]),
+            (1.4, vec![(9.0, 7.8), (9.0, 9.8)]),
+            dot(9.0, 12.7, 1.3),
+        ],
+        _ => vec![
+            (1.35, vec![(3.4, 8.0), (14.6, 8.0), (14.6, 16.0), (3.4, 16.0), (3.4, 8.0)]),
+            (1.35, vec![(5.6, 8.0), (5.6, 5.6)]),
+            (1.35, arc((9.0, 5.6), 3.4, 180.0, 360.0)),
+            (1.35, vec![(12.4, 5.6), (12.4, 8.0)]),
+            (1.4, vec![(9.0, 11.2), (9.0, 12.8)]),
+        ],
+    };
+    strokes(hdc, center, s, color, &lines);
+}
+
+/// Khoảng cách từ điểm tới đoạn thẳng a-b.
+pub fn distance(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let t = (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+}
+
+/// Logo theo mùa đã nhúng vào exe bằng build.rs (xem season.rs).
+/// `small` = cỡ cho thanh tiêu đề và khay, ngược lại là cỡ lớn cho taskbar và Alt+Tab.
+pub fn app_icon(small: bool) -> wm::HICON {
+    let id = crate::season::now().icon_id();
+    let (cx, cy) = if small { (wm::SM_CXSMICON, wm::SM_CYSMICON) } else { (wm::SM_CXICON, wm::SM_CYICON) };
     unsafe {
         let instance = GetModuleHandleW(None).unwrap_or_default();
-        wm::LoadIconW(instance, PCWSTR(1 as *const u16)).unwrap_or_default()
+        wm::LoadImageW(
+            instance,
+            PCWSTR(id as *const u16),
+            wm::IMAGE_ICON,
+            wm::GetSystemMetrics(cx),
+            wm::GetSystemMetrics(cy),
+            wm::LR_SHARED,
+        )
+        .map(|h| wm::HICON(h.0))
+        .unwrap_or_default()
+    }
+}
+
+/// Đặt logo theo mùa cho cửa sổ hub (thanh tiêu đề, taskbar).
+pub fn set_window_icon(hwnd: HWND) {
+    // ICON_SMALL = 0, ICON_BIG = 1.
+    for (kind, small) in [(0, true), (1, false)] {
+        let icon = app_icon(small).0 as isize;
+        unsafe {
+            wm::SendMessageW(hwnd, wm::WM_SETICON, WPARAM(kind), LPARAM(icon));
+        }
     }
 }
 
@@ -37,6 +180,8 @@ pub fn round_box(hdc: gdi::HDC, r: &RECT, diameter: i32, bg: COLORREF, border: C
     if w <= 0 || h <= 0 {
         return;
     }
+    // Hình tròn và viên thuốc (công tắc, chấm chọn) giữ nguyên; chỉ góc của hộp theo cài đặt.
+    let diameter = if diameter < w.min(h) { scaled_corner(diameter) } else { diameter };
     let rad = (diameter / 2).min(w / 2).min(h / 2).max(0);
     let part = |left, top, right, bottom, color| unsafe {
         fill(hdc, &RECT { left, top, right, bottom }, color);
@@ -111,6 +256,13 @@ fn corners(hdc: gdi::HDC, r: &RECT, rad: i32, bg: COLORREF, border: COLORREF) {
 
 /// Vẽ cả cửa sổ ra bộ đệm rồi chép lên một lần để không nháy.
 pub fn buffered(hwnd: HWND, draw: impl FnOnce(gdi::HDC, RECT)) {
+    buffered_plain(hwnd, |hdc, rc| {
+        draw(hdc, rc);
+        crate::snow::layer(hwnd, hdc, rc.right, rc.bottom);
+    });
+}
+
+pub fn buffered_plain(hwnd: HWND, draw: impl FnOnce(gdi::HDC, RECT)) {
     unsafe {
         let mut ps = gdi::PAINTSTRUCT::default();
         let hdc = gdi::BeginPaint(hwnd, &mut ps);

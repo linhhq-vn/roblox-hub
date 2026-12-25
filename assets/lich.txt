@@ -1,0 +1,10 @@
+# Lịch đổi logo, máy tính và điện thoại dùng chung. Tính cả ngày đầu và ngày cuối.
+# Mỗi dòng: tên  từ  đến. Ghi THÁNG-NGÀY thì lặp lại hằng năm, ghi NĂM-THÁNG-NGÀY thì chỉ năm đó.
+# Tết và Trung Thu theo âm lịch nên mỗi năm cần thêm một dòng mới. Ngoài các mốc này là logo thường.
+# Tuyết và dây đèn chỉ hiện trong đợt "noel".
+
+noel       12-01       01-02
+tet        2027-01-30  2027-02-10
+he         05-31       08-31
+trungthu   2027-09-01  2027-09-16
+halloween  10-15       11-01

@@ -25,17 +25,30 @@ fn data(hwnd: HWND) -> sh::NOTIFYICONDATAW {
 
 pub fn add(hwnd: HWND) {
     unsafe {
-        let inst = GetModuleHandleW(None).unwrap_or_default();
         let mut d = data(hwnd);
         d.uFlags = sh::NIF_ICON | sh::NIF_MESSAGE | sh::NIF_TIP;
         d.uCallbackMessage = WM_TRAY;
-        d.hIcon = wm::LoadIconW(inst, PCWSTR(1 as *const u16))
-            .or_else(|_| wm::LoadIconW(None, wm::IDI_APPLICATION))
-            .unwrap_or_default();
+        d.hIcon = ui::app_icon(true);
+        if d.hIcon.is_invalid() {
+            d.hIcon = wm::LoadIconW(None, wm::IDI_APPLICATION).unwrap_or_default();
+        }
         for (to, from) in d.szTip.iter_mut().zip("Roblox Hub".encode_utf16()) {
             *to = from;
         }
         ADDED.set(sh::Shell_NotifyIconW(sh::NIM_ADD, &d).as_bool());
+    }
+}
+
+/// Đổi logo ở khay khi sang mùa.
+pub fn refresh_icon(hwnd: HWND) {
+    if !ADDED.get() {
+        return;
+    }
+    let mut d = data(hwnd);
+    d.uFlags = sh::NIF_ICON;
+    d.hIcon = ui::app_icon(true);
+    unsafe {
+        let _ = sh::Shell_NotifyIconW(sh::NIM_MODIFY, &d);
     }
 }
 
@@ -79,6 +92,7 @@ pub fn quit(hwnd: HWND) {
 
 /// Bong bóng thông báo, chỉ khi hub đang ẩn hoặc thu nhỏ.
 pub fn notify(main: HWND, text: &str) {
+    remote::event(text);
     unsafe {
         if !ADDED.get() || (wm::IsWindowVisible(main).as_bool() && !wm::IsIconic(main).as_bool()) {
             return;
@@ -175,45 +189,25 @@ fn menu_owner() -> Option<HWND> {
 }
 
 fn menu(hwnd: HWND) {
+    use dropdown::Item;
     unsafe {
-        let Ok(m) = wm::CreatePopupMenu() else {
-            return;
-        };
         let visible = wm::IsWindowVisible(hwnd).as_bool();
-        let item = |id: usize, text: &str, enabled: bool| {
-            let w = wide_z(text);
-            let flags = if enabled {
-                wm::MF_STRING
-            } else {
-                wm::MF_GRAYED
-            };
-            let _ = wm::AppendMenuW(m, flags, id, PCWSTR(w.as_ptr()));
-        };
-        let line = || {
-            let _ = wm::AppendMenuW(m, wm::MF_SEPARATOR, 0, PCWSTR::null());
-        };
-        item(
-            1,
-            if visible {
-                "Ẩn hub (chạy nền)"
-            } else {
-                "Mở hub"
+        let toggle = if visible { "Ẩn hub (chạy nền)" } else { "Mở hub" };
+        // Cùng kiểu danh sách với trong hub nên màu đi theo chủ đề.
+        let items = vec![
+            Item::new(1, toggle),
+            Item::new(2, "Xem nhật ký"),
+            Item::new(3, "Thêm tài khoản"),
+            Item::new(7, "Đóng tất cả Roblox"),
+            Item::new(4, "Nhúng lại cửa sổ đã tách"),
+            Item {
+                separated: true,
+                disabled: true,
+                ..Item::new(0, format!("Phiên bản {}", env!("CARGO_PKG_VERSION")))
             },
-            true,
-        );
-        item(2, "Xem nhật ký", true);
-        item(3, "Thêm tài khoản", true);
-        item(7, "Đóng tất cả Roblox", true);
-        item(4, "Nhúng lại cửa sổ đã tách", true);
-        line();
-        item(
-            0,
-            &format!("Phiên bản {}", env!("CARGO_PKG_VERSION")),
-            false,
-        );
-        item(5, "Tải phiên bản mới (GitHub)", !GITHUB_URL.is_empty());
-        line();
-        item(6, "Thoát", true);
+            Item { disabled: GITHUB_URL.is_empty(), ..Item::new(5, "Tải phiên bản mới (GitHub)") },
+            Item { separated: true, ..Item::new(6, "Thoát") },
+        ];
         let mut pt = POINT::default();
         let _ = wm::GetCursorPos(&mut pt);
         let state = if !visible {
@@ -224,33 +218,23 @@ fn menu(hwnd: HWND) {
             "đang hiện"
         };
         log_event(&format!("Menu khay: mở (hub {state})"));
+        // Cửa sổ phụ nằm ở góc (0, 0) nên tọa độ client của nó trùng tọa độ màn hình.
         let Some(owner) = menu_owner() else {
             log_event("Menu khay: không tạo được cửa sổ phụ");
-            let _ = wm::DestroyMenu(m);
             return;
         };
         let _ = wm::SetForegroundWindow(owner);
-        let picked = wm::TrackPopupMenu(
-            m,
-            wm::TPM_RETURNCMD | wm::TPM_BOTTOMALIGN | wm::TPM_RIGHTALIGN,
-            pt.x,
-            pt.y,
-            0,
-            owner,
-            None,
-        );
-        let _ = wm::DestroyMenu(m);
-        let _ = wm::PostMessageW(owner, wm::WM_NULL, WPARAM(0), LPARAM(0));
-        if picked.0 != 0 {
-            log_event(&format!("Menu khay: chọn mục {}", picked.0));
+        let picked = dropdown::show_left_of(owner, pt, items).unwrap_or(0);
+        if picked != 0 {
+            log_event(&format!("Menu khay: chọn mục {picked}"));
         } else {
             log_event("Menu khay: đóng, không chọn");
         }
         // Mọi việc ngoài "Ẩn hub" đều phải mở khóa trước.
-        if picked.0 != 0 && !(picked.0 == 1 && visible) && !pin::unlock(hwnd) {
+        if picked != 0 && !(picked == 1 && visible) && !pin::unlock(hwnd) {
             return;
         }
-        match picked.0 {
+        match picked {
             1 if visible => hide(hwnd),
             1 => show(hwnd),
             2 => {
@@ -272,7 +256,7 @@ fn menu(hwnd: HWND) {
             }
             5 => open_releases(hwnd),
             7 => {
-                let answer = wm::MessageBoxW(
+                let answer = msgbox::show(
                     hwnd,
                     w!("Đóng tất cả Roblox đang chạy? Game chưa lưu sẽ mất."),
                     w!("Roblox Hub"),

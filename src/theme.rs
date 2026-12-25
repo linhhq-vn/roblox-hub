@@ -61,11 +61,13 @@ colors! {
 
 const COUNT: usize = KEYS.len();
 
-const BUILT_IN: [(&str, &str); 4] = [
+const BUILT_IN: [(&str, &str); 6] = [
     ("system", include_str!("../theme/system.theme")),
     ("dark", include_str!("../theme/dark.theme")),
     ("light", include_str!("../theme/light.theme")),
     ("oneDark", include_str!("../theme/oneDark.theme")),
+    ("noel", include_str!("../theme/noel.theme")),
+    ("tet", include_str!("../theme/tet.theme")),
 ];
 
 fn built_in(name: &str) -> Option<&'static str> {
@@ -246,6 +248,12 @@ pub fn choose(name: &str) {
     reload();
 }
 
+/// Vị trí cố định ở đầu menu; chủ đề khác xếp sau.
+fn rank(name: &str) -> usize {
+    const TOP: [&str; 5] = ["system", "light", "dark", "oneDark", "tokyoNight"];
+    TOP.iter().position(|t| t.eq_ignore_ascii_case(name)).unwrap_or(TOP.len())
+}
+
 /// (tên file, tên hiện trong menu) của mọi chủ đề đang có.
 pub fn list() -> Vec<(String, String)> {
     write_missing();
@@ -258,8 +266,14 @@ pub fn list() -> Vec<(String, String)> {
         .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("theme")))
         .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
         .collect();
-    // Theo hệ thống đứng đầu.
-    names.sort_by_key(|n| (!n.eq_ignore_ascii_case("system"), n.to_lowercase()));
+    // Năm chủ đề quen đứng đầu, còn lại theo ngày file được tạo trong thư mục.
+    names.sort_by_cached_key(|n| {
+        let created = path(n).and_then(|p| {
+            let meta = p.metadata().ok()?;
+            meta.created().or_else(|_| meta.modified()).ok()
+        });
+        (rank(n), created, n.to_lowercase())
+    });
     names
         .into_iter()
         .map(|n| {

@@ -31,8 +31,19 @@ fn file() -> Option<PathBuf> {
     Some(dir.join("pin.dat"))
 }
 
-pub fn enabled() -> bool {
+/// Đã đặt mã PIN (dù khóa đang bật hay tắt). Ghép điện thoại chỉ cần cái này.
+pub fn has_pin() -> bool {
     file().is_some_and(|p| p.exists())
+}
+
+/// Có file này là người dùng đã tắt khóa; mã PIN vẫn giữ để bật lại.
+fn off_file() -> Option<PathBuf> {
+    Some(file()?.with_file_name("pin.off"))
+}
+
+/// Khóa đang bật: hỏi PIN khi mở hub và trước việc nhạy cảm.
+pub fn enabled() -> bool {
+    has_pin() && !off_file().is_some_and(|p| p.exists())
 }
 
 pub fn locked() -> bool {
@@ -50,7 +61,7 @@ pub fn lock() {
 fn say(owner: HWND, text: &str) {
     let text = wide_z(text);
     unsafe {
-        wm::MessageBoxW(owner, PCWSTR(text.as_ptr()), w!("Roblox Hub"), wm::MB_ICONWARNING | wm::MB_TOPMOST);
+        msgbox::show(owner, PCWSTR(text.as_ptr()), w!("Roblox Hub"), wm::MB_ICONWARNING | wm::MB_TOPMOST);
     }
 }
 
@@ -108,6 +119,17 @@ pub fn unlock(owner: HWND) -> bool {
     ok
 }
 
+/// So PIN mà không hỏi gì (cho điện thoại ghép đôi). None = chưa đặt PIN. Gọi được từ mọi luồng.
+pub fn matches(typed: &str) -> Option<bool> {
+    let saved = std::fs::read(file()?).ok().and_then(|d| accounts::dpapi(&d, false))?;
+    Some(saved == typed.as_bytes())
+}
+
+/// Hỏi PIN trước một việc nhạy cảm. Chưa đặt PIN thì cho qua.
+pub fn confirm(owner: HWND) -> bool {
+    !enabled() || check(owner, "Nhập mã PIN để tiếp tục")
+}
+
 /// Gọi một lần lúc mở hub, trước khi hiện cửa sổ.
 pub fn unlock_at_start(owner: HWND) -> bool {
     lock();
@@ -119,7 +141,8 @@ pub fn unlock_at_start(owner: HWND) -> bool {
 
 /// Đặt hoặc đổi PIN.
 pub fn set(owner: HWND) {
-    if enabled() && !check(owner, "Nhập PIN hiện tại") {
+    let had = has_pin();
+    if had && !check(owner, "Nhập PIN hiện tại") {
         return;
     }
     let Some(new) = prompt::ask(owner, "Đặt mã PIN", "PIN mới (4 đến 8 chữ số)", true) else {
@@ -136,15 +159,28 @@ pub fn set(owner: HWND) {
     let saved = accounts::dpapi(new.as_bytes(), true)
         .zip(file())
         .is_some_and(|(data, path)| std::fs::write(path, data).is_ok());
+    // Đặt lần đầu thì bật khóa luôn; đổi PIN thì giữ nguyên trạng thái bật/tắt.
+    if saved && !had {
+        if let Some(p) = off_file() {
+            let _ = std::fs::remove_file(p);
+        }
+    }
     set_status(if saved { "Đã đặt mã PIN" } else { "Không lưu được mã PIN" }.into());
 }
 
-pub fn remove(owner: HWND) {
-    if enabled() && check(owner, "Nhập PIN hiện tại để tắt khóa") {
-        if let Some(p) = file() {
-            let _ = std::fs::remove_file(p);
+/// Bật hoặc tắt khóa mà không xóa mã PIN. Tắt thì phải nhập PIN.
+pub fn toggle(owner: HWND) {
+    let Some(off) = off_file() else {
+        return;
+    };
+    if !enabled() {
+        let on = std::fs::remove_file(off).is_ok();
+        set_status(if on { "Đã bật khóa PIN" } else { "Không bật được khóa PIN" }.into());
+    } else if check(owner, "Nhập PIN hiện tại để tắt khóa") {
+        let saved = std::fs::write(off, b"").is_ok();
+        if saved {
+            LOCKED.set(false);
         }
-        LOCKED.set(false);
-        set_status("Đã tắt khóa PIN".into());
+        set_status(if saved { "Đã tắt khóa PIN, mã PIN vẫn được giữ" } else { "Không tắt được khóa PIN" }.into());
     }
 }

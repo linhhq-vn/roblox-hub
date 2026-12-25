@@ -1,0 +1,23 @@
+# Chủ đề "OLED Pitch". Màu viết dạng #RRGGBB. Dòng bắt đầu bằng # là ghi chú.
+ten=OLED Pitch
+kieu=toi
+
+nen_hub=#000000
+nen_bang=#07080a
+nen_o=#0b0d10
+vien=#171a21
+vien_mem=#262c38
+chu=#f4f6fb
+chu_phu=#8d96a8
+nen_the=#0e1015
+nut=#12151c
+nut_dam=#1a1e28
+mau_nhan=#00e5ff
+chu_tren_nhan=#000000
+vien_chon=#00e5ff
+xanh=#00e676
+do=#ff3d71
+tim=#d500f9
+nen_mo=#000000
+chu_mo=#454d5e
+num_cong_tac=#ffffff

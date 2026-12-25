@@ -63,6 +63,11 @@ fn save(id: u64, new: Note) -> std::io::Result<()> {
     std::fs::rename(tmp, path)
 }
 
+/// Ghi lại nhóm, ghi chú và game riêng lấy từ file sao lưu.
+pub fn restore(id: u64, note: Note) -> std::io::Result<()> {
+    save(id, note)
+}
+
 /// Đổi nhóm, giữ nguyên ghi chú và game riêng. Rỗng = bỏ khỏi nhóm.
 pub fn set_group(id: u64, group: &str) -> std::io::Result<()> {
     let mut note = load().remove(&id).unwrap_or_default();
@@ -125,8 +130,6 @@ pub fn edit(owner: HWND, id: u64, name: &str) {
     unsafe {
         let instance = GetModuleHandleW(None).unwrap_or_default();
         let class = wm::WNDCLASSEXW {
-            hIcon: ui::app_icon(),
-            hIconSm: ui::app_icon(),
             cbSize: std::mem::size_of::<wm::WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(proc),
             hInstance: instance.into(),
@@ -142,12 +145,12 @@ pub fn edit(owner: HWND, id: u64, name: &str) {
             right: (360.0 * s) as i32,
             bottom: (250.0 * s) as i32,
         };
-        let _ = wm::AdjustWindowRectEx(&mut size, style, false, wm::WINDOW_EX_STYLE(0));
+        let _ = wm::AdjustWindowRectEx(&mut size, style, false, wm::WS_EX_DLGMODALFRAME);
         let (w, h) = (size.right - size.left, size.bottom - size.top);
         let mut at = RECT::default();
         let _ = wm::GetWindowRect(owner, &mut at);
         let Ok(window) = wm::CreateWindowExW(
-            wm::WINDOW_EX_STYLE(0),
+            wm::WS_EX_DLGMODALFRAME,
             w!("RobloxHubNote"),
             PCWSTR(title.as_ptr()),
             style,
@@ -216,29 +219,26 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     unsafe {
         match msg {
             wm::WM_PAINT => {
-                let mut ps = gdi::PAINTSTRUCT::default();
-                let hdc = gdi::BeginPaint(hwnd, &mut ps);
-                let mut rc = RECT::default();
-                let _ = wm::GetClientRect(hwnd, &mut rc);
-                fill(hdc, &rc, c_panel());
-                let s = scale_of(hwnd);
-                let [group, note, place, button] = frames(s);
-                for (frame, label) in [
-                    (group, "Nhóm"),
-                    (note, "Ghi chú"),
-                    (place, "Game riêng (ID, link game hoặc link server riêng)"),
-                ] {
-                    let above = RECT {
-                        top: frame.top - (24.0 * s) as i32,
-                        bottom: frame.top,
-                        ..frame
-                    };
-                    draw_text(hdc, label, &above, c_text(), true, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-                    round_box(hdc, &frame, (ui::BUTTON * s) as i32, c_btn(), c_soft());
-                }
-                round_box(hdc, &button, (ui::BUTTON * s) as i32, c_accent(), c_accent());
-                draw_text(hdc, "Lưu", &button, c_on_accent(), false, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-                let _ = gdi::EndPaint(hwnd, &ps);
+                ui::buffered(hwnd, |hdc, rc| {
+                    fill(hdc, &rc, c_panel());
+                    let s = scale_of(hwnd);
+                    let [group, note, place, button] = frames(s);
+                    for (frame, label) in [
+                        (group, "Nhóm"),
+                        (note, "Ghi chú"),
+                        (place, "Game riêng (ID, link game hoặc link server riêng)"),
+                    ] {
+                        let above = RECT {
+                            top: frame.top - (24.0 * s) as i32,
+                            bottom: frame.top,
+                            ..frame
+                        };
+                        draw_text(hdc, label, &above, c_text(), true, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                        round_box(hdc, &frame, (ui::BUTTON * s) as i32, c_btn(), c_soft());
+                    }
+                    round_box(hdc, &button, (ui::BUTTON * s) as i32, c_accent(), c_accent());
+                    draw_text(hdc, "Lưu", &button, c_on_accent(), false, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                });
                 LRESULT(0)
             }
             wm::WM_CTLCOLOREDIT => system_window::edit_colors(wp),
@@ -249,7 +249,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 if x >= b.left && x < b.right && y >= b.top && y < b.bottom {
                     let [group, note, place] = EDITS.get();
                     let Some(place) = parse_target(&read(place)) else {
-                        wm::MessageBoxW(
+                        msgbox::show(
                             hwnd,
                             w!("Không đọc được ID game. Link dạng roblox.com/share chưa hỗ trợ: mở link đó trên trình duyệt rồi chép địa chỉ có privateServerLinkCode."),
                             w!("Roblox Hub"),

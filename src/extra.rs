@@ -127,27 +127,44 @@ fn splits_by_day() {
     assert_eq!(split(midnight - 10 * day, midnight - 9 * day, midnight, 7 * 3600), (0, 0));
 }
 
-/// (tên, lúc vào server) của các tài khoản đang ở trong game.
-fn in_game() -> Vec<(String, u64)> {
+/// (tên, đang chơi gì) của các tài khoản đang ở trong game.
+fn playing_now() -> Vec<(String, roblox_watch::Playing)> {
     let open = open_accounts();
-    let since = |uid| roblox_watch::playing(uid).and_then(|p| p.since);
-    let mut list: Vec<(String, u64)> = accounts::list()
+    let mut list: Vec<(String, roblox_watch::Playing)> = accounts::list()
         .into_iter()
         .filter(|a| open.contains(&a.name))
-        .filter_map(|a| Some((a.name, since(a.id)?)))
+        .filter_map(|a| Some((a.name, roblox_watch::playing(a.id)?)))
         .collect();
     list.extend(
         outside_pids()
             .into_iter()
             .filter_map(roblox_watch::seen)
-            .filter_map(|s| Some((s.name, since(s.uid)?))),
+            .filter_map(|s| Some((s.name, roblox_watch::playing(s.uid)?))),
     );
     list
 }
 
 fn record() {
     let now = unix_now();
-    let playing = in_game();
+    let current = playing_now();
+    let servers = current
+        .iter()
+        .filter(|(_, p)| !p.job.is_empty())
+        .map(|(name, p)| games::Visit {
+            place: p.place.clone(),
+            job: p.job.clone(),
+            seen: now,
+            game: p.game.clone(),
+            users: vec![name.clone()],
+        })
+        .collect();
+    if !games::remember(servers) {
+        log_event("Lỗi: không lưu được lịch sử server");
+    }
+    let playing: Vec<(String, u64)> = current
+        .into_iter()
+        .filter_map(|(name, p)| Some((name, p.since?)))
+        .collect();
     if playing.is_empty() {
         return;
     }
@@ -202,7 +219,7 @@ pub fn show_stats(main: HWND) {
     text += "Tính các lượt chơi hub đã thấy, từ lúc vào server.";
     let text = wide_z(&text);
     unsafe {
-        wm::MessageBoxW(main, PCWSTR(text.as_ptr()), w!("Thời gian chơi"), wm::MB_OK);
+        msgbox::show(main, PCWSTR(text.as_ptr()), w!("Thời gian chơi"), wm::MB_OK);
     }
 }
 
@@ -230,19 +247,114 @@ fn reads_server_list() {
     assert_eq!(find_server(body, "c"), None);
 }
 
-/// Hỏi danh sách server công khai (đông trước), tối đa 5 trang.
-fn look_up(place: &str, job: &str) -> Option<(u64, u64)> {
+/// Server đầu tiên trong trang còn ít nhất `need` chỗ: (jobId, số chỗ trống).
+fn roomy_server(body: &str, need: u64) -> Option<(String, u64)> {
+    body.split("\"id\":\"").skip(1).find_map(|one| {
+        let number = |key| accounts::json_value(one, key)?.trim().parse::<u64>().ok();
+        let free = number("maxPlayers")?.saturating_sub(number("playing")?);
+        (free >= need).then(|| Some((one.split('"').next()?.to_string(), free)))?
+    })
+}
+
+#[test]
+fn picks_server_with_room() {
+    let body = r#"{"data":[{"id":"a","maxPlayers":12,"playing":11},{"id":"b","maxPlayers":12,"playing":8}]}"#;
+    assert_eq!(roomy_server(body, 1), Some(("a".into(), 1)));
+    assert_eq!(roomy_server(body, 3), Some(("b".into(), 4)));
+    assert_eq!(roomy_server(body, 5), None);
+}
+
+/// Server đã tìm được: (jobId, số chỗ trống), hoặc lý do không có.
+static ROOMY: Mutex<Option<Result<(String, u64), &'static str>>> = Mutex::new(None);
+
+/// Dò danh sách server công khai (đông trước, bỏ server đầy), tối đa 5 trang.
+fn find_roomy(place: &str, need: u64) -> Result<(String, u64), &'static str> {
     let mut cursor = String::new();
     for _ in 0..5 {
-        let path = format!("/v1/games/{place}/servers/Public?sortOrder=Desc&limit=100{cursor}");
-        let body = accounts::get_text("games.roblox.com", &path)?;
-        if let Some(found) = find_server(&body, job) {
-            return Some(found);
+        let path = format!("/v1/games/{place}/servers/Public?sortOrder=Desc&excludeFullGames=true&limit=100{cursor}");
+        let body = accounts::get_text("games.roblox.com", &path)
+            .ok_or("Không lấy được danh sách server, thử lại sau ít phút")?;
+        if let Some(found) = roomy_server(&body, need) {
+            return Ok(found);
         }
-        let next = body.split_once("\"nextPageCursor\":\"")?.1.split('"').next()?;
+        let Some(next) = body
+            .split_once("\"nextPageCursor\":\"")
+            .and_then(|(_, rest)| rest.split('"').next())
+        else {
+            break;
+        };
         cursor = format!("&cursor={next}");
     }
-    None
+    Err("Không thấy server nào đủ chỗ cho cả nhóm")
+}
+
+/// Tìm ở luồng nền. `tick` đọc kết quả rồi mở.
+pub fn join_roomy(list: Vec<accounts::Account>, place: String) {
+    if WAITING.with(|w| w.borrow().is_some()) {
+        set_status("Đang xem server, chờ một chút".into());
+        return;
+    }
+    let need = list.len() as u64;
+    WAITING.with(|w| *w.borrow_mut() = Some((list, place.clone())));
+    set_status(format!("Đang tìm server còn {need} chỗ…"));
+    std::thread::spawn(move || {
+        let found = find_roomy(&place, need);
+        *ROOMY.lock().unwrap_or_else(|e| e.into_inner()) = Some(found);
+    });
+}
+
+fn tick_roomy() {
+    let Some(found) = ROOMY.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+        return;
+    };
+    let Some((list, place)) = WAITING.with(|w| w.borrow_mut().take()) else {
+        return;
+    };
+    match found {
+        Ok((job, free)) => {
+            log_event(&format!("Tìm được server còn {free} chỗ cho {} tài khoản: {job}", list.len()));
+            start_accounts_at(list, Some(format!("{place}@{job}")));
+        }
+        Err(why) => {
+            log_event(why);
+            set_status(why.into());
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Lookup {
+    /// (đang chơi, tối đa).
+    Found(u64, u64),
+    /// Đã dò hết danh sách mà không thấy.
+    Missing,
+    /// Lỗi mạng, Roblox chặn vì hỏi nhiều, hoặc game quá nhiều server.
+    Unknown,
+}
+
+/// Hỏi danh sách server công khai (đông trước), tối đa `pages` trang, mỗi trang 100.
+pub fn look_up(place: &str, job: &str, pages: usize) -> Lookup {
+    let mut cursor = String::new();
+    for _ in 0..pages {
+        let path = format!("/v1/games/{place}/servers/Public?sortOrder=Desc&limit=100{cursor}");
+        let Some(body) = accounts::get_text("games.roblox.com", &path) else {
+            break;
+        };
+        if let Some((playing, max)) = find_server(&body, job) {
+            return Lookup::Found(playing, max);
+        }
+        if body.contains("\"nextPageCursor\":null") {
+            return Lookup::Missing;
+        }
+        let Some(next) = body
+            .split_once("\"nextPageCursor\":\"")
+            .and_then(|(_, rest)| rest.split('"').next())
+        else {
+            break;
+        };
+        cursor = format!("&cursor={next}");
+    }
+    Lookup::Unknown
 }
 
 /// Xem chỗ trống ở luồng nền rồi mới mở. `tick` đọc kết quả.
@@ -254,7 +366,10 @@ pub fn join(list: Vec<accounts::Account>, place: String, job: String) {
     WAITING.with(|w| *w.borrow_mut() = Some((list, format!("{place}@{job}"))));
     set_status("Đang xem server còn mấy chỗ…".into());
     std::thread::spawn(move || {
-        let found = look_up(&place, &job);
+        let found = match look_up(&place, &job, 5) {
+            Lookup::Found(playing, max) => Some((playing, max)),
+            _ => None,
+        };
         *SLOTS.lock().unwrap_or_else(|e| e.into_inner()) = Some(found);
     });
 }
@@ -275,7 +390,7 @@ fn tick_join(main: HWND) {
                 list.len()
             ));
             let answer = unsafe {
-                wm::MessageBoxW(main, PCWSTR(text.as_ptr()), w!("Roblox Hub"), wm::MB_YESNO | wm::MB_ICONQUESTION)
+                msgbox::show(main, PCWSTR(text.as_ptr()), w!("Roblox Hub"), wm::MB_YESNO | wm::MB_ICONQUESTION)
             };
             if answer != wm::IDYES {
                 return;
@@ -292,4 +407,7 @@ pub fn tick(main: HWND) {
     tick_timer(main);
     tick_stats();
     tick_join(main);
+    tick_roomy();
+    lag::tick();
+    stats::tick();
 }

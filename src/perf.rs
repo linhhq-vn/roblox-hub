@@ -314,7 +314,7 @@ pub fn reopen(slot: windows::Win32::Foundation::HWND) {
         return;
     }
     let answer = unsafe {
-        wm::MessageBoxW(
+        msgbox::show(
             hwnd_of(VM_MAIN.get()),
             windows::core::w!("Đóng rồi mở lại Roblox ở ô này? Game chưa lưu sẽ mất."),
             windows::core::w!("Roblox Hub"),

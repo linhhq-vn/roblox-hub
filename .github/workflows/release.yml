@@ -1,39 +1,25 @@
 name: Release
-
-# Cách chạy:
-#  0) git push lên nhánh main (có sửa code): tự tính tag kế tiếp, tạo tag, build và đăng Release.
-#  1) Đẩy tag thủ công:  git tag v0.1.5 && git push origin v0.1.5
-#     -> build đúng phiên bản của tag, rồi tạo Release.
-#  2) Hoặc vào tab Actions > Release > "Run workflow":
-#     -> tự tính phiên bản kế tiếp từ tag mới nhất, tự tạo tag và Release.
-#
-# Quy tắc tăng phiên bản (khi chạy kiểu 2):
-#   v0.1.0 -> v0.1.1 -> ... -> v0.1.100 -> v0.2.0 -> v0.2.1 -> ...
-#   (patch đạt 100 thì phiên bản kế tiếp tăng minor và đưa patch về 0)
-
 on:
   push:
-    branches:
-      - main
-    # Chỉ phát hành khi phần dùng để build thay đổi (không áp dụng cho push tag).
+    branches: [main]
+    tags: ["v*"]
     paths:
       - "src/**"
-      - "assets/icon.ico"
+      - "assets/*.ico"
+      - "assets/lich.txt"
       - "theme/**"
+      - "ui/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "build.rs"
-    tags:
-      - "v*"
+      - "installer/**"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
-
 permissions:
   contents: write
-
 concurrency:
   group: release
   cancel-in-progress: false
-
 jobs:
   version:
     name: Tính phiên bản
@@ -45,92 +31,104 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
       - name: Tính tag và phiên bản
         id: calc
         shell: bash
         run: |
           set -euo pipefail
-
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             TAG="${GITHUB_REF_NAME}"
-            if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "::error::Tag '$TAG' không đúng dạng vMAJOR.MINOR.PATCH (ví dụ v0.1.5)"
-              exit 1
-            fi
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tag không hợp lệ"; exit 1; }
           else
             git fetch --tags --force
             LATEST="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -n1)"
-            if [ -z "$LATEST" ]; then
-              TAG="v0.1.0"
-            else
+            if [ -z "$LATEST" ]; then TAG="v0.1.0"; else
               IFS=. read -r MAJOR MINOR PATCH <<< "${LATEST#v}"
-              if [ "$PATCH" -ge 100 ]; then
-                MINOR=$((MINOR + 1))
-                PATCH=0
-              else
-                PATCH=$((PATCH + 1))
-              fi
+              if [ "$PATCH" -ge 100 ]; then MINOR=$((MINOR + 1)); PATCH=0; else PATCH=$((PATCH + 1)); fi
               TAG="v${MAJOR}.${MINOR}.${PATCH}"
             fi
-            echo "Tag mới nhất: ${LATEST:-<chưa có>} -> tag tiếp theo: $TAG"
           fi
-
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-
   build:
-    name: Build (Windows)
+    name: Build, ký và đóng gói Windows
     needs: version
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: dtolnay/rust-toolchain@stable
-
       - uses: Swatinem/rust-cache@v2
-
-      - name: Ghi phiên bản vào Cargo.toml
-        shell: bash
-        run: |
-          set -euo pipefail
-          sed -i '0,/^version = ".*"/s//version = "${{ needs.version.outputs.version }}"/' Cargo.toml
-          grep -m1 '^version' Cargo.toml
-
-      - name: Build release
-        run: cargo build --release
-
-      - name: Đóng gói
+      - name: Kiểm tra chứng thư ký Windows
+        env:
+          PFX_B64: ${{ secrets.WINDOWS_PFX_B64 }}
+          PFX_PASS: ${{ secrets.WINDOWS_PFX_PASS }}
         shell: pwsh
         run: |
-          $v = "${{ needs.version.outputs.version }}"
+          if ([string]::IsNullOrWhiteSpace($env:PFX_B64) -or [string]::IsNullOrWhiteSpace($env:PFX_PASS)) {
+            throw "Thiếu WINDOWS_PFX_B64 hoặc WINDOWS_PFX_PASS. Không phát hành file Windows chưa ký."
+          }
+      - name: Build release
+        run: cargo build --release
+      - name: Giải mã chứng thư và ký EXE
+        env:
+          PFX_B64: ${{ secrets.WINDOWS_PFX_B64 }}
+          PFX_PASS: ${{ secrets.WINDOWS_PFX_PASS }}
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'robloxhub-codesign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
+          $sdk = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Filter signtool.exe -Recurse |
+            Where-Object { $_.FullName -match '\\x64\\signtool.exe$' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $sdk) { throw 'Không tìm thấy signtool.exe trong Windows SDK' }
+          "SIGNTOOL=$($sdk.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $sdk.FullName sign /f $pfx /p $env:PFX_PASS /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d 'Roblox Hub' target/release/roblox-hub.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Ký EXE thất bại' }
+          & $sdk.FullName verify /a /v target/release/roblox-hub.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Xác minh chữ ký EXE thất bại' }
+      - name: Tạo bộ cài Inno Setup và ký
+        env:
+          PFX_B64: ${{ secrets.WINDOWS_PFX_B64 }}
+          PFX_PASS: ${{ secrets.WINDOWS_PFX_PASS }}
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $env:APP_VERSION = '${{ needs.version.outputs.version }}'
           New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $iscc installer/RobloxHub.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Tạo installer thất bại' }
+          $setup = Get-ChildItem dist -Filter '*Setup*.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'Không tìm thấy installer' }
+          $pfx = Join-Path $env:RUNNER_TEMP 'robloxhub-codesign.pfx'
+          & $env:SIGNTOOL sign /f $pfx /p $env:PFX_PASS /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d 'Roblox Hub Setup' $setup.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Ký installer thất bại' }
+          & $env:SIGNTOOL verify /a /v $setup.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Xác minh chữ ký installer thất bại' }
+      - name: Đóng gói EXE portable, installer và ZIP
+        shell: pwsh
+        run: |
+          $v = '${{ needs.version.outputs.version }}'
           Copy-Item target/release/roblox-hub.exe "dist/RobloxHub-v$v-windows-x64.exe"
-          Compress-Archive -Path target/release/roblox-hub.exe, README.md `
-            -DestinationPath "dist/RobloxHub-v$v-windows-x64.zip" -Force
-          Get-ChildItem dist | ForEach-Object {
+          Compress-Archive -Path target/release/roblox-hub.exe, README.md -DestinationPath "dist/RobloxHub-v$v-windows-x64.zip" -Force
+          Get-ChildItem dist -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object {
             $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$h  $($_.Name)" | Out-File -Append -Encoding ascii dist/SHA256SUMS.txt
           }
-
       - uses: actions/upload-artifact@v4
         with:
-          name: dist
+          name: dist-windows-signed
           path: dist/*
           if-no-files-found: error
-
   release:
     name: Tạo Release
     needs: [version, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/download-artifact@v4
         with:
-          name: dist
+          name: dist-windows-signed
           path: dist
-
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.version.outputs.tag }}

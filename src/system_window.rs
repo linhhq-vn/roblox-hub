@@ -26,6 +26,7 @@ thread_local! {
     static TEXT: RefCell<String> = const { RefCell::new(String::new()) };
     static FRAME: Cell<(i32, i32, i32, i32)> = const { Cell::new((0, 0, 0, 0)) };
     static SEARCH: Cell<isize> = const { Cell::new(0) };
+    static JOB: Cell<isize> = const { Cell::new(0) };
     static EDIT_PROC: Cell<isize> = const { Cell::new(0) };
 }
 
@@ -40,13 +41,24 @@ pub fn search_box(parent: HWND, id: usize) -> HWND {
     }
 }
 
+/// Ô nhập Job ID server ở sidebar.
+pub fn job_box(parent: HWND, id: usize) -> HWND {
+    unsafe {
+        let edit = child(parent, w!("EDIT"), "", 0x80, id);
+        JOB.set(edit.0 as isize);
+        add_hint(edit);
+        let _ = wm::ShowWindow(edit, wm::SW_SHOWNA);
+        edit
+    }
+}
+
 /// Gọi trong vòng lặp thông điệp. Ô nhập đang có con trỏ thì: bấm chuột ra chỗ khác
 /// trong hub hoặc Enter là thoát ô; Esc ở ô tìm thì xóa chữ rồi thoát.
 /// true = đã xử lý, không chuyển tiếp nữa.
 pub fn leave_input(msg: &wm::MSG, main: HWND) -> bool {
     let focus = unsafe { km::GetFocus() };
     let raw = focus.0 as isize;
-    if raw == 0 || ![GAME.get(), FILTER.get(), SEARCH.get()].contains(&raw) {
+    if raw == 0 || ![GAME.get(), FILTER.get(), SEARCH.get(), JOB.get()].contains(&raw) {
         return false;
     }
     let clicked = matches!(
@@ -79,7 +91,7 @@ pub fn set_game(place: &str) {
 
 /// Đổi chủ đề: ô nhập và khung nhật ký là cửa sổ con nên phải tự bảo chúng vẽ lại.
 pub fn retheme() {
-    for h in [PANEL.get(), GAME.get(), FILTER.get(), SEARCH.get()] {
+    for h in [PANEL.get(), GAME.get(), FILTER.get(), SEARCH.get(), JOB.get()] {
         unsafe {
             let _ = gdi::InvalidateRect(hwnd_of(h), None, true);
         }
@@ -191,6 +203,10 @@ fn parse_place_id(input: &str) -> Option<String> {
 
 /// Gõ tới đâu lưu tới đó (chỉ khi hợp lệ).
 pub fn game_changed() {
+    // Windows báo EN_CHANGE ngay trong lúc tạo ô, khi GAME chưa có: đọc ra rỗng sẽ xóa ID đã lưu.
+    if GAME.get() == 0 {
+        return;
+    }
     unsafe {
         // Vẽ lại cả ô để chữ gợi ý không còn sót.
         let _ = gdi::InvalidateRect(hwnd_of(GAME.get()), None, true);
@@ -198,6 +214,18 @@ pub fn game_changed() {
     if let Some(id) = parse_place_id(&window_text(GAME.get())) {
         ini_set("place_id", &id);
     }
+}
+
+/// Nút "Lưu" cạnh ô ID game.
+pub fn save_game() {
+    let status = match parse_place_id(&window_text(GAME.get())) {
+        Some(id) => {
+            ini_set("place_id", &id);
+            if id.is_empty() { "Đã bỏ ID game đã lưu".into() } else { format!("Đã lưu ID game {id}") }
+        }
+        None => "ID game không hợp lệ".into(),
+    };
+    set_status(status);
 }
 
 pub fn edit_colors(wp: WPARAM) -> LRESULT {
@@ -309,8 +337,81 @@ fn filter_frame(panel: HWND, width: i32) -> RECT {
     }
 }
 
+/// Menu chuột phải của ô nhập, cùng kiểu với các menu khác, thay cho menu mặc định của Windows.
+/// Luôn đủ mục; việc chưa làm được thì hiện mờ.
+fn edit_menu(edit: HWND, lp: LPARAM) {
+    const EM_GETSEL: u32 = 0x00B0;
+    const EM_SETSEL: u32 = 0x00B1;
+    const EM_CANUNDO: u32 = 0x00C6;
+    const EM_UNDO: u32 = 0x00C7;
+    const WM_CUT: u32 = 0x0300;
+    const WM_COPY: u32 = 0x0301;
+    const WM_PASTE: u32 = 0x0302;
+    const WM_CLEAR: u32 = 0x0303;
+    const CF_UNICODETEXT: u32 = 13;
+    let send = |msg, wp: usize, lp: isize| unsafe { wm::SendMessageW(edit, msg, WPARAM(wp), LPARAM(lp)).0 };
+    let mut at = POINT {
+        x: (lp.0 & 0xFFFF) as i16 as i32,
+        y: (lp.0 >> 16 & 0xFFFF) as i16 as i32,
+    };
+    unsafe {
+        let _ = km::SetFocus(edit);
+        // Gọi bằng bàn phím (phím Menu, Shift+F10) thì không có vị trí chuột.
+        if lp.0 as i32 == -1 {
+            let mut rc = RECT::default();
+            let _ = wm::GetClientRect(edit, &mut rc);
+            at = POINT { x: 0, y: rc.bottom };
+        } else {
+            let _ = gdi::ScreenToClient(edit, &mut at);
+        }
+    }
+    // Trả về vị trí đầu (16 bit thấp) và cuối (16 bit cao) của đoạn đang tô.
+    let sel = send(EM_GETSEL, 0, 0);
+    let selected = (sel & 0xFFFF) != (sel >> 16 & 0xFFFF);
+    let has_text = unsafe { wm::GetWindowTextLengthW(edit) } > 0;
+    let can_paste = unsafe {
+        windows::Win32::System::DataExchange::IsClipboardFormatAvailable(CF_UNICODETEXT).is_ok()
+    };
+    // (dùng được, mã, nhãn, có vạch ngăn phía trên)
+    let items: Vec<dropdown::Item> = [
+        (send(EM_CANUNDO, 0, 0) != 0, 1, "/o_nhap/hoan_tac", false),
+        (selected, 2, "/o_nhap/cat", true),
+        (selected, 3, "/o_nhap/chep", false),
+        (can_paste, 4, "/o_nhap/dan", false),
+        (selected, 6, "/o_nhap/xoa", false),
+        (has_text, 5, "/o_nhap/chon_het", true),
+    ]
+    .into_iter()
+    .map(|(on, id, label, separated)| dropdown::Item {
+        disabled: !on,
+        separated,
+        ..dropdown::Item::new(id, labels::t(label))
+    })
+    .collect();
+    let picked = dropdown::show_at(edit, at, items);
+    if picked.is_some() {
+        unsafe {
+            let _ = km::SetFocus(edit);
+        }
+    }
+    match picked {
+        Some(1) => send(EM_UNDO, 0, 0),
+        Some(2) => send(WM_CUT, 0, 0),
+        Some(3) => send(WM_COPY, 0, 0),
+        Some(4) => send(WM_PASTE, 0, 0),
+        Some(5) => send(EM_SETSEL, 0, -1),
+        Some(6) => send(WM_CLEAR, 0, 0),
+        _ => 0,
+    };
+}
+
 /// EDIT có vẽ thêm chữ gợi ý khi trống (EM_SETCUEBANNER cần manifest nên không hiện).
 unsafe extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    // WM_CONTEXTMENU: không chuyển cho EDIT, nếu không Windows hiện menu của nó.
+    if msg == wm::WM_CONTEXTMENU {
+        edit_menu(hwnd, lp);
+        return LRESULT(0);
+    }
     unsafe {
         let old = std::mem::transmute::<isize, wm::WNDPROC>(EDIT_PROC.get());
         let result = wm::CallWindowProcW(old, hwnd, msg, wp, lp);
@@ -326,6 +427,8 @@ unsafe extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 "Nhập ID hoặc link game"
             } else if hwnd.0 as isize == SEARCH.get() {
                 "Gõ để lọc tài khoản, nhóm, ghi chú"
+            } else if hwnd.0 as isize == JOB.get() {
+                if km::IsWindowEnabled(hwnd).as_bool() { "Dán Job ID server" } else { "Nhập ID game ở trên trước" }
             } else {
                 "Lọc dòng"
             };
@@ -572,6 +675,7 @@ fn paint(panel: HWND) {
             }
             y += row;
         }
+        crate::snow::layer(panel, hdc, rc.right, rc.bottom);
         let _ = gdi::BitBlt(screen, 0, 0, rc.right, rc.bottom, hdc, 0, 0, gdi::SRCCOPY);
         gdi::SelectObject(hdc, old);
         let _ = gdi::DeleteObject(bmp);
@@ -582,22 +686,27 @@ fn paint(panel: HWND) {
 
 /// Chép các dòng đang hiện: đưa vào một ô EDIT ẩn rồi gửi WM_COPY.
 fn copy(panel: HWND) {
+    let lines = visible_lines();
+    let text = match selected().filter(|(_, b)| b.0 < lines.len()) {
+        Some((a, b)) => (a.0..=b.0)
+            .map(|n| {
+                let chars = line_chars(&lines[n]);
+                let from = if n == a.0 { a.1 } else { 0 }.min(chars.len());
+                let to = if n == b.0 { b.1 } else { chars.len() }.min(chars.len());
+                chars[from..to.max(from)].iter().collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\r\n"),
+        None => lines.join("\r\n"),
+    };
+    copy_text(panel, &text);
+}
+
+/// Đưa chữ vào clipboard qua một ô EDIT ẩn.
+pub fn copy_text(parent: HWND, text: &str) {
     unsafe {
-        let lines = visible_lines();
-        let text = match selected().filter(|(_, b)| b.0 < lines.len()) {
-            Some((a, b)) => (a.0..=b.0)
-                .map(|n| {
-                    let chars = line_chars(&lines[n]);
-                    let from = if n == a.0 { a.1 } else { 0 }.min(chars.len());
-                    let to = if n == b.0 { b.1 } else { chars.len() }.min(chars.len());
-                    chars[from..to.max(from)].iter().collect::<String>()
-                })
-                .collect::<Vec<_>>()
-                .join("\r\n"),
-            None => lines.join("\r\n"),
-        };
         // 0x4 = ES_MULTILINE
-        let tmp = child(panel, w!("EDIT"), &text, 0x4, 0);
+        let tmp = child(parent, w!("EDIT"), text, 0x4, 0);
         // EM_SETSEL (chọn hết) rồi WM_COPY
         wm::SendMessageW(tmp, 0x00B1, WPARAM(0), LPARAM(-1));
         wm::SendMessageW(tmp, 0x0301, WPARAM(0), LPARAM(0));

@@ -62,7 +62,7 @@ pub fn claim() -> bool {
             }
         }
         // Bản cũ chưa biết nhận yêu cầu thoát, hoặc không chịu thoát.
-        MessageBoxW(
+        msgbox::show(
             HWND::default(),
             w!("Hub bản cũ đang chạy. Bấm chuột phải vào biểu tượng ở khay, chọn Thoát, rồi mở lại bản này."),
             w!("Roblox Hub"),
@@ -135,7 +135,7 @@ pub fn mask(text: &str) -> String {
 
 /// Ctrl+1..9: đưa bàn phím sang ô tương ứng.
 pub fn focus_slot(idx: usize) {
-    if prompt::is_open() || pin::locked() {
+    if prompt::is_open() || msgbox::is_open() || pin::locked() {
         return;
     }
     let target = with_state_ref(|st| st.embedded.iter().find(|e| e.slot == idx).map(|e| e.hwnd))

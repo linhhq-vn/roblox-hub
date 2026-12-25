@@ -32,6 +32,33 @@
 - Trạng thái từng acc, nhóm, ghi chú, game hoặc server riêng, mở hoặc đóng cả nhóm.
 - **Tiết kiệm** (hạ ưu tiên cửa sổ không dùng, hiện RAM và CPU), **Tự vào lại** (tối đa 3 lần trong 30 phút), **Ẩn danh** (che tên và avatar trong hub, không che trong khung hình Roblox).
 
+**Server và game**
+
+- **Tìm server đủ chỗ:** **⋯ → Tìm server đủ chỗ cho các acc đang hiện**. Muốn chọn vài acc thì lọc bằng nhóm hoặc ô tìm trước.
+- **Game yêu thích:** bấm ảnh game để thêm, chọn hoặc bỏ game.
+- **Server vừa chơi:** **⋯ → Server vừa chơi** giữ 10 server gần nhất hub đã thấy. Chọn một server, còn mở thì bấm **Join** ở thẻ tài khoản. Server riêng không kiểm tra được.
+
+**Điện thoại Android** (mới viết, chưa thử trên máy thật)
+
+- Xem tài khoản nào đang mở, ở ô nào, đang chơi gì, bao lâu, RAM và CPU. Báo khi bị văng, sập, hết phiên hoặc bị khóa.
+- Trên máy tính: **Cài đặt → Bảo mật → Điện thoại Android** (cần mã PIN). Trên điện thoại nhập **Mã hub** và PIN, rồi bấm **Có** trên máy tính.
+- Muốn điều khiển từ điện thoại (công tắc, chủ đề, hiệu ứng, mở/đóng Roblox, xóa tài khoản): bật thêm **Cho điện thoại điều khiển** trong cùng trang.
+- Cùng Wi-Fi thì app tự tìm máy. Qua Tailscale thì nhập thêm địa chỉ `100.x.y.z` của máy tính.
+- Khi Windows hỏi tường lửa, chỉ cho phép mạng riêng (Private). Cổng dùng: TCP 47800, UDP 47801.
+- Cookie và mật khẩu không gửi sang điện thoại. Kết nối mã hóa TLS, chỉ nhận từ mạng nội bộ và Tailscale.
+- File APK: tab **Actions → Android APK**, hoặc chạy `android/build.sh`.
+
+**Sao lưu tài khoản**
+
+- **Cài đặt → Bảo mật → Sao lưu tài khoản:** file `.rhbackup` mã hóa bằng mật khẩu (ít nhất 10 ký tự), kèm nhóm và ghi chú. **Khôi phục tài khoản** để đọc lại trên máy khác.
+- Ai có file và mật khẩu là vào được các tài khoản. Không gửi cho ai.
+
+**Máy đỡ lag**
+
+- **FPS từng acc:** nút **FPS** trên mỗi thẻ, tới "Không giới hạn", kèm đồ họa thấp. Áp dụng khi mở cửa sổ. Các cửa sổ mở bằng Roblox dùng chung một mức, có tác dụng khi mở bằng nút **Mở Roblox**.
+- **⋯ → Mở giãn cách:** đợi acc trước vào game (tối đa 90 giây) rồi mới mở acc sau. Khi có acc đặt FPS riêng, hub luôn mở lần lượt.
+- Hub sửa `FramerateCap` và mức đồ họa trong `GlobalBasicSettings_13.xml` của Roblox, và trả lại khi thoát hub hoặc khi mọi thẻ về "Theo Roblox".
+
 **Khác**
 
 - Nhật ký (`>_`) có lọc, chép, xóa.
@@ -39,7 +66,7 @@
 - Chỉ một hub chạy tại một thời điểm. Mở bản mới hơn thì bản cũ tự nhường chỗ (bản phát hành quá cũ cần tự thoát ở khay).
 - Chủ đề: Theo hệ thống, Tối, Sáng, One Dark Pro.
 
-> Âm theo ô, phóng to ô, phím tắt, chụp ảnh, thông báo khay, Ẩn danh và chỉ chạy một hub mới được biên dịch, chưa kiểm thử trên Windows.
+> Âm theo ô, phóng to ô, phím tắt, chụp ảnh, thông báo khay, Ẩn danh và chỉ chạy một hub, game yêu thích và lịch sử server mới được biên dịch, chưa kiểm thử trên Windows.
 
 ## Tải về
 
@@ -81,3 +108,23 @@ cargo run --release
 ```
 
 File chạy nằm ở `target/release/roblox-hub.exe`. Nếu máy thiếu `rc.exe`, bản build vẫn chạy được, chỉ thiếu icon logo.
+
+
+## Ký số bản phát hành (quản trị viên dự án)
+
+### Android
+
+1. Trên Windows có JDK, chạy `powershell -ExecutionPolicy Bypass -File android/create-keystore.ps1`.
+2. Chọn mật khẩu mạnh tại lời nhắc của `keytool`; lưu riêng file `robloxhub-release.jks`, mật khẩu keystore và mật khẩu key. Không commit hoặc gửi file/mật khẩu.
+3. Sao lưu JKS ở ít nhất hai nơi an toàn. Mất khóa đồng nghĩa không thể cập nhật APK đã ký bằng khóa đó.
+4. Tạo GitHub Actions secrets: `ANDROID_KEYSTORE_B64` (Base64 một dòng của JKS), `ANDROID_KEYSTORE_PASS`, `ANDROID_KEY_PASS`.
+   Tạo Base64 trên PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes('DUONG_DAN\robloxhub-release.jks')) | Set-Clipboard`.
+5. Chạy Actions → Android APK. Workflow sẽ dừng nếu thiếu secrets; không còn tự sinh khóa tạm.
+
+### Windows Authenticode
+
+Cần chứng thư Code Signing dành cho Windows từ CA đáng tin cậy (PFX có private key hoặc thiết bị ký được CA hỗ trợ). Không dùng keystore Android.
+Tạo GitHub Actions secrets `WINDOWS_PFX_B64` (Base64 PFX) và `WINDOWS_PFX_PASS`. Chỉ người quản trị được phép quản lý secrets.
+Workflow Release sẽ ký EXE và bộ cài Inno Setup bằng SHA-256 và RFC3161 timestamp trước khi đóng gói ZIP/đăng Release. ZIP không được Authenticode ký trực tiếp; EXE bên trong đã được ký.
+
+Bộ cài được tạo bằng Inno Setup từ `installer/RobloxHub.iss`. Đây là installer mới bổ sung; dự án trước đó chỉ phát hành EXE portable và ZIP.

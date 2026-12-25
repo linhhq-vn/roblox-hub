@@ -108,7 +108,7 @@ fn store(all: &[Workspace]) -> bool {
 fn confirm(owner: HWND, text: &str) -> bool {
     let text = wide_z(text);
     let flags = wm::MB_YESNO | wm::MB_ICONQUESTION;
-    unsafe { wm::MessageBoxW(owner, PCWSTR(text.as_ptr()), w!("Roblox Hub"), flags) == wm::IDYES }
+    unsafe { msgbox::show(owner, PCWSTR(text.as_ptr()), w!("Roblox Hub"), flags) == wm::IDYES }
 }
 
 /// Tên tài khoản đã lưu đang chơi trong một cửa sổ (mở từ hub hoặc bằng Roblox).

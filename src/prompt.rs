@@ -45,13 +45,32 @@ fn accept(hwnd: HWND) {
     let mut buf = [0u16; 128];
     let n = unsafe { wm::GetWindowTextW(hwnd_of(EDIT.get()), &mut buf) };
     ANSWER.with(|a| *a.borrow_mut() = Some(String::from_utf16_lossy(&buf[..n.max(0) as usize])));
+    finish(hwnd);
+}
+
+/// Mở khóa chủ TRƯỚC khi hủy hộp, nếu không Windows đưa app khác lên rồi hub mới quay lại (chớp).
+fn finish(hwnd: HWND) {
     unsafe {
+        if let Ok(owner) = wm::GetWindow(hwnd, wm::GW_OWNER) {
+            let _ = km::EnableWindow(owner, true);
+        }
         let _ = wm::DestroyWindow(hwnd);
     }
 }
 
 /// None = người dùng đóng hộp. KHÔNG gọi bên trong with_state.
-pub fn ask(owner: HWND, title: &str, label: &str, password: bool) -> Option<String> {
+/// `pin` = ô chỉ nhận số và che chữ.
+pub fn ask(owner: HWND, title: &str, label: &str, pin: bool) -> Option<String> {
+    // ES_AUTOHSCROLL, thêm ES_PASSWORD | ES_NUMBER khi nhập PIN.
+    ask_with(owner, title, label, if pin { 0x80 | 0x20 | 0x2000 } else { 0x80 })
+}
+
+/// Như ask nhưng che chữ và nhận mọi ký tự (mật khẩu).
+pub fn ask_secret(owner: HWND, title: &str, label: &str) -> Option<String> {
+    ask_with(owner, title, label, 0x80 | 0x20)
+}
+
+fn ask_with(owner: HWND, title: &str, label: &str, kind: u32) -> Option<String> {
     if is_open() {
         focus();
         return None;
@@ -66,7 +85,6 @@ pub fn ask(owner: HWND, title: &str, label: &str, password: bool) -> Option<Stri
             cbSize: std::mem::size_of::<wm::WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(proc),
             hInstance: instance.into(),
-            hIcon: ui::app_icon(),
             hCursor: wm::LoadCursorW(None, wm::IDC_ARROW).unwrap_or_default(),
             lpszClassName: w!("RobloxHubPrompt"),
             ..Default::default()
@@ -77,7 +95,7 @@ pub fn ask(owner: HWND, title: &str, label: &str, password: bool) -> Option<Stri
         let s = scale_of(owner);
         let style = wm::WS_POPUP | wm::WS_CAPTION | wm::WS_SYSMENU;
         let mut size = RECT { left: 0, top: 0, right: (360.0 * s) as i32, bottom: (132.0 * s) as i32 };
-        let _ = wm::AdjustWindowRectEx(&mut size, style, false, wm::WS_EX_TOPMOST);
+        let _ = wm::AdjustWindowRectEx(&mut size, style, false, wm::WS_EX_TOPMOST | wm::WS_EX_DLGMODALFRAME);
         let (w, h) = (size.right - size.left, size.bottom - size.top);
         let mut at = RECT {
             left: 0,
@@ -89,7 +107,7 @@ pub fn ask(owner: HWND, title: &str, label: &str, password: bool) -> Option<Stri
             let _ = wm::GetWindowRect(owner, &mut at);
         }
         let Ok(window) = wm::CreateWindowExW(
-            wm::WS_EX_TOPMOST,
+            wm::WS_EX_TOPMOST | wm::WS_EX_DLGMODALFRAME,
             w!("RobloxHubPrompt"),
             PCWSTR(title.as_ptr()),
             style,
@@ -107,8 +125,6 @@ pub fn ask(owner: HWND, title: &str, label: &str, password: bool) -> Option<Stri
         WINDOW.set(window.0 as isize);
         let frame = frames(s)[0];
         let (pad, th) = ((10.0 * s) as i32, (18.0 * s) as i32);
-        // ES_AUTOHSCROLL, thêm ES_PASSWORD | ES_NUMBER khi nhập PIN.
-        let kind = if password { 0x80 | 0x20 | 0x2000 } else { 0x80 };
         let edit = wm::CreateWindowExW(
             wm::WINDOW_EX_STYLE(0),
             w!("EDIT"),
@@ -145,7 +161,7 @@ pub fn ask(owner: HWND, title: &str, label: &str, password: bool) -> Option<Stri
             if ours && msg.message == wm::WM_KEYDOWN && msg.wParam.0 == 0x0D {
                 accept(window);
             } else if ours && msg.message == wm::WM_KEYDOWN && msg.wParam.0 == 0x1B {
-                let _ = wm::DestroyWindow(window);
+                finish(window);
             } else {
                 let _ = wm::TranslateMessage(&msg);
                 wm::DispatchMessageW(&msg);
@@ -163,21 +179,18 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     unsafe {
         match msg {
             wm::WM_PAINT => {
-                let mut ps = gdi::PAINTSTRUCT::default();
-                let hdc = gdi::BeginPaint(hwnd, &mut ps);
-                let mut rc = RECT::default();
-                let _ = wm::GetClientRect(hwnd, &mut rc);
-                fill(hdc, &rc, c_panel());
-                let s = scale_of(hwnd);
-                let [frame, button] = frames(s);
-                let above = RECT { top: (12.0 * s) as i32, bottom: frame.top, ..frame };
-                LABEL.with(|l| {
-                    draw_text(hdc, &l.borrow(), &above, c_text(), true, DT_LEFT | DT_VCENTER | DT_SINGLELINE)
+                ui::buffered(hwnd, |hdc, rc| {
+                    fill(hdc, &rc, c_panel());
+                    let s = scale_of(hwnd);
+                    let [frame, button] = frames(s);
+                    let above = RECT { top: (12.0 * s) as i32, bottom: frame.top, ..frame };
+                    LABEL.with(|l| {
+                        draw_text(hdc, &l.borrow(), &above, c_text(), true, DT_LEFT | DT_VCENTER | DT_SINGLELINE)
+                    });
+                    round_box(hdc, &frame, (ui::BUTTON * s) as i32, c_btn(), c_soft());
+                    round_box(hdc, &button, (ui::BUTTON * s) as i32, c_accent(), c_accent());
+                    draw_text(hdc, "OK", &button, c_on_accent(), false, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 });
-                round_box(hdc, &frame, (ui::BUTTON * s) as i32, c_btn(), c_soft());
-                round_box(hdc, &button, (ui::BUTTON * s) as i32, c_accent(), c_accent());
-                draw_text(hdc, "OK", &button, c_on_accent(), false, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-                let _ = gdi::EndPaint(hwnd, &ps);
                 LRESULT(0)
             }
             wm::WM_CTLCOLOREDIT => system_window::edit_colors(wp),
@@ -189,6 +202,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 if ui::inside(&frames(scale_of(hwnd))[1], p) {
                     accept(hwnd);
                 }
+                LRESULT(0)
+            }
+            wm::WM_CLOSE => {
+                finish(hwnd);
                 LRESULT(0)
             }
             wm::WM_DESTROY => {

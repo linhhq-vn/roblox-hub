@@ -10,3 +10,12 @@ files.txt
 RobloxHub.zip
 *.slots
 *.md
+/android/build/
+
+# Signing credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.cer
+*.crt
