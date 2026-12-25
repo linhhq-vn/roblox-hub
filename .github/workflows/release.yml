@@ -1,19 +1,7 @@
 name: Release
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-    paths:
-      - "src/**"
-      - "assets/*.ico"
-      - "assets/lich.txt"
-      - "theme/**"
-      - "ui/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "build.rs"
-      - "installer/**"
-      - ".github/workflows/release.yml"
   workflow_dispatch:
 permissions:
   contents: write
@@ -114,18 +102,59 @@ jobs:
           $v = '${{ needs.version.outputs.version }}'
           Copy-Item target/release/roblox-hub.exe "dist/RobloxHub-v$v-windows-x64.exe"
           Compress-Archive -Path target/release/roblox-hub.exe, README.md -DestinationPath "dist/RobloxHub-v$v-windows-x64.zip" -Force
-          Get-ChildItem dist -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object {
-            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-            "$h  $($_.Name)" | Out-File -Append -Encoding ascii dist/SHA256SUMS.txt
-          }
       - uses: actions/upload-artifact@v4
         with:
           name: dist-windows-signed
           path: dist/*
           if-no-files-found: error
+  build-android:
+    name: Build và ký Android APK
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kiểm tra secrets ký APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" || { echo "::error::Thiếu secret ANDROID_KEYSTORE_B64"; exit 1; }
+          test -n "$KEYSTORE_PASS" || { echo "::error::Thiếu secret ANDROID_KEYSTORE_PASS"; exit 1; }
+          test -n "$KEY_PASS" || { echo "::error::Thiếu secret ANDROID_KEY_PASS"; exit 1; }
+      - name: Cập nhật phiên bản AndroidManifest
+        run: |
+          set -euo pipefail
+          VERSION_NAME="${{ needs.version.outputs.version }}"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION_NAME"
+          VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          echo "Phiên bản APK: v$VERSION_NAME (versionCode=$VERSION_CODE)"
+          sed -i "s/android:versionCode=\"[0-9]*\"/android:versionCode=\"$VERSION_CODE\"/" android/AndroidManifest.xml
+          sed -i "s/android:versionName=\"[^\"]*\"/android:versionName=\"$VERSION_NAME\"/" android/AndroidManifest.xml
+      - name: Build và ký APK bằng khóa phát hành
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          KEY_ALIAS: robloxhub
+        run: |
+          set -euo pipefail
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/robloxhub-release.jks"
+          chmod 600 "$RUNNER_TEMP/robloxhub-release.jks"
+          export KEYSTORE="$RUNNER_TEMP/robloxhub-release.jks"
+          bash android/build.sh
+          mkdir -p dist-apk
+          cp android/build/RobloxHubRemote.apk "dist-apk/RobloxHubRemote-v${{ needs.version.outputs.version }}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-android-signed
+          path: dist-apk/*
+          if-no-files-found: error
+
   release:
     name: Tạo Release
-    needs: [version, build]
+    needs: [version, build, build-android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -133,6 +162,14 @@ jobs:
         with:
           name: dist-windows-signed
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-android-signed
+          path: dist
+      - name: Tạo SHA256SUMS.txt
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.version.outputs.tag }}
@@ -140,4 +177,5 @@ jobs:
           name: Roblox Hub ${{ needs.version.outputs.tag }}
           body_path: RELEASE_NOTES.md
           generate_release_notes: true
+          overwrite_files: true
           files: dist/*

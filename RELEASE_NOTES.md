@@ -32,6 +32,7 @@
 ### 🎄 Giao diện
 
 - **Logo đổi theo mùa lễ**, thêm chủ đề **Noel**, **tuyết rơi** và **dây đèn** dịp Giáng sinh.
+- **Hiệu ứng Tết** (tự hiện từ 30/1/2027): hoa đào, hoa mai, lì xì, pháo hoa và dây đèn lồng. Thêm chủ đề **Tết**.
 - Chọn **bo góc**: Vuông, Bo nhẹ, Bo tròn.
 - Hộp thông báo và hộp hỏi vẽ theo chủ đề.
 - Ô nhập có menu chuột phải: Hoàn tác, Cắt, Sao chép, Dán.
