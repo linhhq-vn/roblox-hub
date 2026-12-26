@@ -776,33 +776,71 @@ fn draw_image(hdc: gdi::HDC, path: Option<&Path>, r: RECT, round: bool) {
     let Some(path) = path else {
         return;
     };
-    let file = wide_z(&path.to_string_lossy());
+    let Some(bitmap) = cached_bitmap(path) else {
+        return;
+    };
     unsafe {
-        let mut image: *mut gp::GpImage = std::ptr::null_mut();
-        if gp::GdipLoadImageFromFile(PCWSTR(file.as_ptr()), &mut image).0 != 0 || image.is_null() {
-            return;
-        }
+        let mut info = gdi::BITMAP::default();
+        gdi::GetObjectW(bitmap, std::mem::size_of::<gdi::BITMAP>() as i32, Some(&mut info as *mut _ as *mut c_void));
         let saved = gdi::SaveDC(hdc);
         if round {
             let region = gdi::CreateEllipticRgn(r.left, r.top, r.right, r.bottom);
             gdi::SelectClipRgn(hdc, region);
             let _ = gdi::DeleteObject(region);
         }
-        let mut graphics: *mut gp::GpGraphics = std::ptr::null_mut();
-        if gp::GdipCreateFromHDC(hdc, &mut graphics).0 == 0 {
-            gp::GdipDrawImageRectI(
-                graphics,
-                image,
-                r.left,
-                r.top,
-                r.right - r.left,
-                r.bottom - r.top,
-            );
-            gp::GdipDeleteGraphics(graphics);
-        }
+        let source = gdi::CreateCompatibleDC(hdc);
+        let old = gdi::SelectObject(source, bitmap);
+        gdi::SetStretchBltMode(hdc, gdi::HALFTONE);
+        let _ = gdi::StretchBlt(
+            hdc, r.left, r.top, r.right - r.left, r.bottom - r.top,
+            source, 0, 0, info.bmWidth, info.bmHeight, gdi::SRCCOPY,
+        );
+        gdi::SelectObject(source, old);
+        let _ = gdi::DeleteDC(source);
         let _ = gdi::RestoreDC(hdc, saved);
-        gp::GdipDisposeImage(image);
     }
+}
+
+/// Ảnh đã giải mã, để mỗi lần rê chuột không phải đọc lại file. File đổi thì đọc lại.
+/// Chuyển sang HBITMAP rồi bỏ ảnh GDI+ ngay, nên file không bị giữ khóa.
+fn cached_bitmap(path: &Path) -> Option<gdi::HBITMAP> {
+    type Key = (PathBuf, Option<std::time::SystemTime>, u32);
+    thread_local! {
+        static IMAGES: RefCell<HashMap<Key, gdi::HBITMAP>> = RefCell::new(HashMap::new());
+    }
+    // Vùng trong suốt của ảnh lấy màu nền ô ảnh. COLORREF là BGR, GDI+ cần ARGB.
+    let c = c_btn_down().0;
+    let background = 0xFF00_0000 | (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF);
+    let modified = path.metadata().and_then(|m| m.modified()).ok();
+    let key = (path.to_path_buf(), modified, background);
+    if let Some(found) = IMAGES.with(|i| i.borrow().get(&key).copied()) {
+        return Some(found);
+    }
+    let file = wide_z(&path.to_string_lossy());
+    let mut bitmap = gdi::HBITMAP::default();
+    unsafe {
+        let mut image: *mut gp::GpBitmap = std::ptr::null_mut();
+        if gp::GdipCreateBitmapFromFile(PCWSTR(file.as_ptr()), &mut image).0 != 0 || image.is_null() {
+            return None;
+        }
+        let status = gp::GdipCreateHBITMAPFromBitmap(image, &mut bitmap, background).0;
+        gp::GdipDisposeImage(image.cast());
+        if status != 0 {
+            return None;
+        }
+    }
+    IMAGES.with(|i| {
+        let mut i = i.borrow_mut();
+        if i.len() >= 64 {
+            for (_, old) in i.drain() {
+                unsafe {
+                    let _ = gdi::DeleteObject(old);
+                }
+            }
+        }
+        i.insert(key, bitmap);
+    });
+    Some(bitmap)
 }
 
 fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
@@ -825,6 +863,7 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
         );
         let picture = profile.avatar.as_deref().filter(|_| !single::anon());
         draw_image(hdc, picture, avatar, true);
+        crate::decor::avatar_gift(hdc, avatar, *card);
         let name = rect(
             card.left + px(68.0),
             card.top + px(8.0),
@@ -881,6 +920,7 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
         let avatar = rect(card.left + px(10.0), card.top + px(12.0), px(48.0), px(48.0));
         let picture = roblox_watch::avatar_of_window(pid);
         draw_image(hdc, picture.as_deref().filter(|_| !single::anon()), avatar, true);
+        crate::decor::avatar_gift(hdc, avatar, card);
         let line = |y: f32| rect(card.left + px(68.0), card.top + px(y), card.right - card.left - px(180.0), px(18.0));
         let name = roblox_watch::name_of_window(pid)
             .map_or_else(|| format!("Roblox • PID {pid}"), |n| single::mask(&n));
@@ -933,6 +973,9 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
     } else {
         format!("Nhóm: {group}")
     };
+    if group.is_empty() {
+        crate::decor::paint(hwnd, hdc, crate::decor::Spot::Sidebar);
+    }
     draw_text_at(
         hdc,
         &heading,
@@ -947,6 +990,7 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
     let game = GAME.with(|x| x.borrow().clone());
     let icon = game_icon(g, s);
     draw_image(hdc, game.icon.as_deref(), icon, false);
+    crate::decor::game_hat(hdc, icon);
     let text_w = g.right - g.left - px(78.0);
     let (title, sub) = if game.place.is_empty() {
         (

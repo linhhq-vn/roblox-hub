@@ -251,10 +251,7 @@ fn rows(s: f32) -> Vec<Row> {
         }
         1 => {
             let name = theme::current();
-            let title = theme::list()
-                .into_iter()
-                .find(|t| t.0.eq_ignore_ascii_case(&name))
-                .map_or(name, |t| t.1);
+            let title = theme::title(&name);
             let mut v = vec![
                 (Action::ThemePick, labels::t("/cai_dat/giao_dien/chu_de").replace("{}", &title), labels::t("/cai_dat/giao_dien/chu_de_mo_ta"), Kind::Button(labels::t("/cai_dat/giao_dien/chon"))),
                 (Action::ThemeFolder, labels::t("/cai_dat/giao_dien/thu_muc").to_string(), labels::t("/cai_dat/giao_dien/thu_muc_mo_ta"), Kind::Button(labels::t("/cai_dat/giao_dien/mo"))),
@@ -270,8 +267,8 @@ fn rows(s: f32) -> Vec<Row> {
             let title = labels::t("/cai_dat/giao_dien/bo_goc").replace("{}", kind);
             v.push((Action::CornerPick, title, labels::t("/cai_dat/giao_dien/bo_goc_mo_ta"), Kind::Button(labels::t("/cai_dat/giao_dien/chon"))));
             v.push((Action::Stats, stats::title(), "Hub tự bật lại mỗi khi bạn vào server mới", Kind::Button(labels::t("/cai_dat/giao_dien/chon"))));
-            v.push((Action::Snow, snow::snow_name().to_string(), "Tự hiện dịp Noel và Tết", Kind::Switch(snow::snow_enabled())));
-            v.push((Action::Lights, snow::lights_name().to_string(), "Dưới thanh trên, tự hiện dịp Noel và Tết", Kind::Switch(snow::lights_enabled())));
+            v.push((Action::Snow, snow::snow_name().to_string(), "Tự hiện theo mùa lễ", Kind::Switch(snow::snow_enabled())));
+            v.push((Action::Lights, snow::lights_name().to_string(), "Cả hình trang trí ở góc, tự hiện theo mùa lễ", Kind::Switch(snow::lights_enabled())));
             v
         }
         3 => {
@@ -365,7 +362,9 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
         let head = rect(x, px(12.0), width, px(32.0));
         draw_text(hdc, page_name(PAGE.get()), &head, c_text(), true, left);
 
-        for row in rows(s) {
+        let rows = rows(s);
+        remember(s, &rows);
+        for row in rows {
             let r = row.rect;
             let bg = ui::state(hwnd, &r, c_card());
             round_box(hdc, &r, px(ui::CARD), bg, bg);
@@ -418,17 +417,38 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
     }
 }
 
+type Spot = (RECT, Action, bool);
+
+thread_local! {
+    /// (trang, tỉ lệ) và bố cục đã vẽ, để rê chuột không phải tính lại (đọc cả file cài đặt).
+    static SPOTS: std::cell::RefCell<Option<((usize, u32), Vec<Spot>)>> = const { std::cell::RefCell::new(None) };
+}
+
+fn remember(s: f32, rows: &[Row]) {
+    let spots = rows.iter().map(|r| (r.rect, r.action, matches!(r.kind, Kind::Field))).collect();
+    SPOTS.set(Some(((PAGE.get(), s.to_bits()), spots)));
+}
+
+fn spots(s: f32) -> Vec<Spot> {
+    let key = (PAGE.get(), s.to_bits());
+    let cached = || SPOTS.with_borrow(|c| c.as_ref().filter(|c| c.0 == key).map(|c| c.1.clone()));
+    cached().unwrap_or_else(|| {
+        remember(s, &rows(s));
+        cached().unwrap_or_default()
+    })
+}
+
 fn hit(hwnd: HWND, x: i32, y: i32) -> Option<Action> {
     let s = scale_of(hwnd);
     let inside = |r: RECT| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
     if let Some(i) = (0..PAGES).find(|&i| inside(menu_item(s, i))) {
         return Some(Action::Page(i));
     }
-    let row = rows(s).into_iter().find(|r| inside(r.rect))?;
-    if matches!(row.kind, Kind::Field) && inside(field_frame(row.rect, s)) {
+    let (r, action, field) = spots(s).into_iter().find(|r| inside(r.0))?;
+    if field && inside(field_frame(r, s)) {
         return Some(Action::RamEdit);
     }
-    Some(row.action)
+    Some(action)
 }
 
 /// Khung ô gõ số, bên trái chữ "GB" và nút ▾.
@@ -913,7 +933,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     let s = scale_of(hwnd);
     ui::track(hwnd, msg, lp, |p| {
         let menu = (0..PAGES).position(|i| ui::inside(&menu_item(s, i), p));
-        let row = rows(s).iter().position(|r| ui::inside(&r.rect, p));
+        let row = spots(s).iter().position(|r| ui::inside(&r.0, p));
         (menu, row)
     });
     unsafe {

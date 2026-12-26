@@ -60,7 +60,7 @@ fn text_height(text: &[u16], s: f32) -> i32 {
     let mut buf = text.to_vec();
     unsafe {
         let dc = gdi::GetDC(HWND::default());
-        let old = gdi::SelectObject(dc, gdi::HFONT(FONT.get() as *mut c_void));
+        let old = gdi::SelectObject(dc, gdi::HFONT(FONT_FULL.get() as *mut c_void));
         gdi::DrawTextW(dc, &mut buf, &mut r, gdi::DT_WORDBREAK | gdi::DT_NOPREFIX | gdi::DT_CALCRECT);
         gdi::SelectObject(dc, old);
         gdi::ReleaseDC(HWND::default(), dc);
@@ -225,7 +225,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         match msg {
             wm::WM_ERASEBKGND => LRESULT(1),
             wm::WM_PAINT => {
-                ui::buffered(hwnd, |hdc, rc| paint(hdc, hwnd, rc, &*ptr));
+                ui::buffered(hwnd, |hdc, rc| with_full_fonts(|| paint(hdc, hwnd, rc, &*ptr)));
                 LRESULT(0)
             }
             wm::WM_LBUTTONUP => {

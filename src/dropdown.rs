@@ -50,6 +50,12 @@ thread_local! {
     static TRIGGER: Cell<RECT> = const { Cell::new(RECT { left: 0, top: 0, right: 0, bottom: 0 }) };
     /// Vừa đóng do nhấn chuột vào chính nút mở: cú nhấn đó không được mở lại.
     static SKIP: Cell<Option<(RECT, Instant)>> = const { Cell::new(None) };
+    /// Menu khay: chừa dải trang trí theo mùa ở trên.
+    static FESTIVE: Cell<bool> = const { Cell::new(false) };
+}
+
+fn banner(s: f32) -> i32 {
+    if FESTIVE.get() && crate::decor::has_menu_art() { (46.0 * s) as i32 } else { 0 }
 }
 
 fn with<R>(level: usize, f: impl FnOnce(&mut Level) -> R) -> R {
@@ -97,7 +103,7 @@ fn text_width(window: HWND, text: &str) -> i32 {
     let mut size = windows::Win32::Foundation::SIZE::default();
     unsafe {
         let dc = gdi::GetDC(window);
-        let old = gdi::SelectObject(dc, gdi::HFONT(FONT.get() as *mut c_void));
+        let old = gdi::SelectObject(dc, gdi::HFONT(FONT_FULL.get() as *mut c_void));
         let _ = gdi::GetTextExtentPoint32W(dc, &text, &mut size);
         gdi::SelectObject(dc, old);
         gdi::ReleaseDC(window, dc);
@@ -113,7 +119,8 @@ fn size(owner: HWND, items: &[Item]) -> (i32, i32) {
     let lines = items.iter().filter(|i| i.separated).count() as i32;
     let height = items.len().min(ROWS) as i32 * row_height(s)
         + lines * padding(s) * 2
-        + padding(s) * 2;
+        + padding(s) * 2
+        + banner(s);
     (width, height)
 }
 
@@ -252,7 +259,10 @@ pub fn show_at(owner_view: HWND, at: POINT, items: Vec<Item>) -> Option<usize> {
 /// Như `show_at` nhưng menu nằm bên trái điểm bấm, dùng cho biểu tượng ở khay.
 pub fn show_left_of(owner_view: HWND, at: POINT, items: Vec<Item>) -> Option<usize> {
     let anchor = RECT { left: at.x, top: at.y, right: at.x, bottom: at.y };
-    show(owner_view, anchor, anchor, items)
+    FESTIVE.set(true);
+    let picked = show(owner_view, anchor, anchor, items);
+    FESTIVE.set(false);
+    picked
 }
 
 /// Hiện danh sách dưới `button`, chờ người dùng chọn. `trigger` là vùng bấm để mở (bấm lại
@@ -349,7 +359,7 @@ fn layout(hwnd: HWND) -> Vec<(usize, RECT)> {
         let _ = wm::GetClientRect(hwnd, &mut rc);
     }
     with(level_of(hwnd), |l| {
-        let mut top = padding(s);
+        let mut top = padding(s) + banner(s);
         let first = l.first;
         l.items
             .iter()
@@ -380,6 +390,9 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
         fill(hdc, &rc, c_panel());
         // Viền đi theo góc mà Windows cắt cho menu.
         ui::round_box(hdc, &rc, px(ui::BUTTON), c_panel(), c_soft());
+    }
+    if banner(s) > 0 {
+        crate::decor::tray_menu(hdc, rc, s, banner(s));
     }
     let format = gdi::DT_LEFT | gdi::DT_VCENTER | gdi::DT_SINGLELINE | gdi::DT_NOPREFIX;
     let level = level_of(hwnd);
@@ -412,6 +425,9 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
                 draw_text(hdc, &item.text, &text, color, item.checked, format);
             }
         });
+    }
+    if banner(s) > 0 {
+        crate::decor::tray_menu_foot(hdc, rc, s, row_height(s));
     }
     draw_scrollbar(hdc, level, rc, s);
 }
@@ -508,7 +524,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         match msg {
             wm::WM_ERASEBKGND => LRESULT(1),
             wm::WM_PAINT => {
-                ui::buffered(hwnd, |hdc, rc| draw(hdc, hwnd, rc));
+                ui::buffered(hwnd, |hdc, rc| with_full_fonts(|| draw(hdc, hwnd, rc)));
                 LRESULT(0)
             }
             // MA_NOACTIVATE cho menu con.

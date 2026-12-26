@@ -61,13 +61,16 @@ colors! {
 
 const COUNT: usize = KEYS.len();
 
-const BUILT_IN: [(&str, &str); 6] = [
+const BUILT_IN: [(&str, &str); 9] = [
     ("system", include_str!("../theme/system.theme")),
     ("dark", include_str!("../theme/dark.theme")),
     ("light", include_str!("../theme/light.theme")),
     ("oneDark", include_str!("../theme/oneDark.theme")),
     ("noel", include_str!("../theme/noel.theme")),
     ("tet", include_str!("../theme/tet.theme")),
+    ("he", include_str!("../theme/he.theme")),
+    ("trungthu", include_str!("../theme/trungthu.theme")),
+    ("halloween", include_str!("../theme/halloween.theme")),
 ];
 
 fn built_in(name: &str) -> Option<&'static str> {
@@ -189,6 +192,9 @@ fn write_missing() {
     };
     let _ = std::fs::create_dir_all(dir);
     for (name, text) in BUILT_IN {
+        if season::theme_unlocked(name).is_some() {
+            continue;
+        }
         if let Some(p) = path(name).filter(|p| !p.exists()) {
             let _ = std::fs::write(p, text);
         }
@@ -196,6 +202,10 @@ fn write_missing() {
 }
 
 fn read(name: &str) -> Option<String> {
+    // Chủ đề mùa gắn cứng trong exe, không đọc file ngoài.
+    if season::theme_unlocked(name).is_some() {
+        return built_in(name).map(String::from);
+    }
     path(name)
         .and_then(|p| std::fs::read_to_string(p).ok())
         .or_else(|| built_in(name).map(String::from))
@@ -206,22 +216,28 @@ fn chosen() -> String {
         .and_then(|p| std::fs::read_to_string(p).ok())
         .unwrap_or_default();
     let name = saved.trim_start_matches('\u{feff}').trim();
-    if name.is_empty() { "system".into() } else { name.to_string() }
+    // Hết mùa thì dùng chủ đề hệ thống; lựa chọn vẫn lưu, năm sau đúng mùa lại dùng.
+    if name.is_empty() || season::theme_unlocked(name) == Some(false) { "system".into() } else { name.to_string() }
 }
 
 /// Đọc lại nếu tên chủ đề, chế độ của Windows hoặc file đã đổi. true = màu có thể đã đổi.
 pub fn reload() -> bool {
     let name = chosen();
     let light = system_is_light();
-    let first = read(&name);
+    // Chọn "theo hệ thống" thì đến mùa nào dùng chủ đề mùa đó.
+    let effective = match season::theme_name() {
+        Some(seasonal) if name.eq_ignore_ascii_case("system") => seasonal.to_string(),
+        _ => name.clone(),
+    };
+    let first = read(&effective);
     let target = first.as_deref().and_then(|t| redirect(t, light)).map(String::from);
     let modified = |n: &str| path(n).and_then(|p| p.metadata().ok()?.modified().ok());
-    let stamp = (name.clone(), light, modified(&name), target.as_deref().and_then(modified));
+    let stamp = (effective.clone(), light, modified(&effective), target.as_deref().and_then(modified));
     if STAMP.with(|s| s.borrow().as_ref() == Some(&stamp)) {
         return false;
     }
     STAMP.with(|s| *s.borrow_mut() = Some(stamp));
-    let used = target.unwrap_or_else(|| name.clone());
+    let used = target.unwrap_or(effective);
     let text = read(&used).unwrap_or_else(|| {
         log_event(&format!("Không đọc được theme/{used}.theme, dùng tạm chủ đề theo hệ thống"));
         built_in(if light { "light" } else { "dark" }).unwrap_or_default().to_string()
@@ -254,6 +270,13 @@ fn rank(name: &str) -> usize {
     TOP.iter().position(|t| t.eq_ignore_ascii_case(name)).unwrap_or(TOP.len())
 }
 
+/// Tên hiện trong menu của một chủ đề; chỉ đọc đúng file đó.
+pub fn title(name: &str) -> String {
+    read(name)
+        .and_then(|t| value(&t, "ten").map(String::from))
+        .unwrap_or_else(|| name.to_string())
+}
+
 /// (tên file, tên hiện trong menu) của mọi chủ đề đang có.
 pub fn list() -> Vec<(String, String)> {
     write_missing();
@@ -266,6 +289,9 @@ pub fn list() -> Vec<(String, String)> {
         .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("theme")))
         .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
         .collect();
+    // Bỏ file chủ đề mùa còn sót trên đĩa, rồi chỉ thêm chủ đề đang đúng mùa.
+    names.retain(|n| season::theme_unlocked(n).is_none());
+    names.extend(BUILT_IN.iter().filter(|b| season::theme_unlocked(b.0) == Some(true)).map(|b| b.0.to_string()));
     // Năm chủ đề quen đứng đầu, còn lại theo ngày file được tạo trong thư mục.
     names.sort_by_cached_key(|n| {
         let created = path(n).and_then(|p| {

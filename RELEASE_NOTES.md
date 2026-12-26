@@ -1,50 +1,55 @@
-## ✨ Bản lớn: tìm server đủ chỗ, sao lưu tài khoản, giảm lag và giao diện mùa lễ
+## 🎉 Bản mới: trang trí đủ 5 mùa lễ, lời chúc năm mới, app Android đổi theo mùa và hub mượt hơn
 
 > [!IMPORTANT]
-> Từ bản này hub **không tự tải và thay file** nữa. Khi có bản mới, hub chỉ báo; bấm vào để mở GitHub và tải tay.
+> **Hệ điều hành hỗ trợ**
+>
+> - 🖥️ **Windows 10 và Windows 11 (64-bit)** trở lên. Không hỗ trợ Windows 7, 8, 8.1 hay Windows 32-bit.
+> - 📱 **Android 6.0 (API 23)** trở lên.
 
-> [!TIP]
-> Cài đặt và tài khoản đã lưu được giữ nguyên. Nên sao lưu tài khoản sau khi cập nhật.
+### ⚡ Mượt hơn (Windows)
 
-### 🌐 Server và game
+- **Rê chuột trong Cài đặt đỡ trễ rõ**, nhất là ở trang Giao diện và Bảo mật: hub không còn đọc lại file ở mỗi lần chuột nhúc nhích.
+- Ảnh đại diện và ảnh game trong khung tài khoản được giữ sẵn trong bộ nhớ, không đọc lại từ đĩa mỗi lần vẽ.
 
-- **Tìm server đủ chỗ** cho tất cả tài khoản đang hiện: **⋯ → Tìm server đủ chỗ cho các acc đang hiện**.
-- **Lấy Job ID**, hoặc dán Job ID để hiện nút **Join**.
-- **Game yêu thích:** lưu tối đa 30 game, bấm ảnh game để chọn.
-- **Server vừa chơi:** xem lại 10 server gần nhất hub đã thấy.
+### 🧾 Nhật ký
 
-### 🚀 Máy đỡ lag
+- Thêm tab **Thao tác**: menu khay, mở hub, hiện cửa sổ hub và các dòng đo độ trễ.
+- Tab **Tất cả** không còn hiện các dòng này (file log vẫn ghi đủ).
 
-- **FPS riêng từng tài khoản** (15 đến không giới hạn), kèm **đồ họa thấp**.
-- **Mở giãn cách:** đợi tài khoản trước vào game rồi mới mở tài khoản sau.
+### 🎨 Trang trí theo mùa (Windows)
 
-### 📱 Điện thoại Android (thử nghiệm)
+- **Thêm hiệu ứng và chủ đề Mùa hè, Trung Thu, Halloween** (Noel và Tết đã có từ trước):
+  - Hè: bong bóng, lá dừa, vỏ sò, dây cờ.
+  - Trung Thu: đom đóm, lá vàng, bánh trung thu, đèn trời, đèn ông sao, trăng rằm.
+  - Halloween: dơi, bí ngô, lá khô, dây đèn bí ngô.
+- **Hình trang trí ở các góc** ô game, thanh trên, sidebar và nhật ký cho cả 5 mùa; Noel có thêm tuyết đọng trên mép.
+- Tết có thêm **bánh chưng** rơi.
+- Chủ đề mùa **chỉ mở trong đúng mùa**. Đang chọn **Theo hệ thống** thì đến mùa nào hub tự dùng màu mùa đó.
+- **Menu khay cũng được trang trí** cho cả 5 mùa; Noel có thêm tuyết đọng.
+- Công tắc dây đèn tắt luôn cả hình trang trí ở góc và ở menu khay.
 
-- Xem trạng thái tài khoản và nhận báo khi bị văng, qua Wi-Fi hoặc Tailscale. Có thể cho phép điều khiển từ điện thoại.
-- Bật ở **Cài đặt → Bảo mật → Điện thoại Android** (cần mã PIN).
-- Chưa thử trên máy thật. File APK **không nằm trong Release này**.
+### 🧧 Tết
 
-### 🔐 Bảo mật
+- **Lời chúc năm mới** trên thanh trên, từ 20h ngày 29 tháng Chạp đến hết mùng 3 Tết.
+- Lịch Tết và Trung Thu đã có sẵn **đến năm 2050**.
 
-- **Sao lưu và khôi phục tài khoản** bằng file `.rhbackup` mã hóa mật khẩu. Không gửi file này cho ai.
-- **Khóa PIN** có công tắc bật/tắt, tắt vẫn giữ mã.
+### 📱 App Android (thử nghiệm)
 
-### 🎄 Giao diện
+- Đổi theo mùa giống hub: hiệu ứng, hình trang trí, thanh trên có lời chúc năm mới.
+- Chưa kết nối thì dùng màu theo mùa, hoặc theo chế độ sáng/tối của máy.
+- Nhớ công tắc hiệu ứng khi mất kết nối; chủ đề mùa chỉ hiện đúng mùa.
 
-- **Logo đổi theo mùa lễ**, thêm chủ đề **Noel**, **tuyết rơi** và **dây đèn** dịp Giáng sinh.
-- **Hiệu ứng Tết** (tự hiện từ 30/1/2027): hoa đào, hoa mai, lì xì, pháo hoa và dây đèn lồng. Thêm chủ đề **Tết**.
-- Chọn **bo góc**: Vuông, Bo nhẹ, Bo tròn.
-- Hộp thông báo và hộp hỏi vẽ theo chủ đề.
-- Ô nhập có menu chuột phải: Hoàn tác, Cắt, Sao chép, Dán.
+### 🔧 Sửa và cải thiện
 
-### 🎮 Khi đang chơi
-
-- **Bảng chỉ số Roblox** (Shift+F1 đến F5) được hub bật lại khi vào server mới.
-- **Cảnh báo RAM:** tự gõ ngưỡng GB trong Cài đặt.
+- Menu và hộp thoại giữ chữ cỡ đầy đủ khi cửa sổ hub bị thu hẹp.
+- Bản phát hành ghi đúng số phiên bản vào file build.
 
 ### 📦 Tải về
 
-- `RobloxHub-Setup-…-windows-x64.exe`: bộ cài (mới).
-- `RobloxHub-…-windows-x64.zip` hoặc `.exe`: chạy thẳng, không cần cài.
+| Thiết bị              | File                                      | Yêu cầu              |
+| --------------------- | ----------------------------------------- | -------------------- |
+| Windows (khuyên dùng) | `RobloxHub-Setup-…-windows-x64.exe`       | Windows 10/11 64-bit |
+| Windows (không cài)   | `RobloxHub-…-windows-x64.exe` hoặc `.zip` | Windows 10/11 64-bit |
+| Điện thoại            | `RobloxHubRemote-….apk`                   | Android 6.0 trở lên  |
 
-> Game yêu thích và lịch sử server chưa được kiểm thử trên Windows.
+> App Android và hiệu ứng mùa mới nên được thử trên máy thật trước khi dùng lâu dài.

@@ -55,6 +55,13 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:PFX_B64) -or [string]::IsNullOrWhiteSpace($env:PFX_PASS)) {
             throw "Thiếu WINDOWS_PFX_B64 hoặc WINDOWS_PFX_PASS. Không phát hành file Windows chưa ký."
           }
+      - name: Ghi số phiên bản vào Cargo.toml
+        shell: pwsh
+        run: |
+          $v = '${{ needs.version.outputs.version }}'
+          $toml = Get-Content Cargo.toml -Raw -Encoding utf8
+          $toml = $toml -replace '(?m)^version = "[^"]*"', "version = `"$v`""
+          Set-Content Cargo.toml $toml -Encoding utf8NoBOM -NoNewline
       - name: Build release
         run: cargo build --release
       - name: Giải mã chứng thư và ký EXE

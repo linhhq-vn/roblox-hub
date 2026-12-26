@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Roblox Hub — Trình quản lý nhiều cửa sổ Roblox cho Windows</title>
+  <title>Roblox Hub — Quản lý nhiều cửa sổ Roblox trên Windows, điều khiển từ Android</title>
   <link rel="icon" href="./assets/icon.ico" type="image/x-icon" />
   <style>
     :root {
@@ -520,6 +520,44 @@
 .dd-list button:hover,.dd-list button:focus-visible{background:#434c5e}
 .dd-list [aria-selected=true]{color:#88c0d0}
 @media(max-width:560px){.version-controls>*{width:100%}}
+/* Chọn hệ điều hành */
+.os-tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.os-tabs button{font:600 15px inherit;font-family:inherit;color:var(--text-main);background:var(--bg-card);border:1px solid var(--border-strong);border-radius:var(--radius-md);padding:12px 22px;cursor:pointer}
+.os-tabs button[aria-pressed=true]{background:var(--primary);border-color:var(--primary)}
+.os-note{margin-top:14px;font-size:14px;color:var(--text-secondary)}
+.os-note a{color:#60a5fa;text-decoration:underline}
+.req{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:0 0 16px}
+.req span{font-size:13px;padding:5px 12px;border-radius:999px;border:1px solid var(--border-strong);background:var(--bg-card)}
+/* Demo điện thoại */
+.phone{--hub:#0f1a16;width:340px;max-width:100%;margin:0 auto;border:9px solid #05070a;border-radius:38px;overflow:hidden;box-shadow:0 0 0 1px var(--border-strong),0 24px 70px #0009;background:var(--hub);color:var(--tx);text-align:left;font:14px/1.35 Roboto,"Segoe UI",sans-serif}
+.ph-status{display:flex;justify-content:space-between;padding:6px 18px;font-size:12px;background:var(--the)}
+.ph-head{height:56px;display:flex;align-items:center;gap:10px;padding:0 16px;background:var(--the);font-size:20px}
+.ph-body{height:560px;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.ph-body>*{flex:none}
+.ph-card{background:var(--the);border-radius:14px;padding:10px 14px}
+.ph-muted{color:var(--phu);font-size:13px}
+.ph-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.phone button{font:600 14px inherit;font-family:inherit;color:var(--tx);background:var(--nut2);border:0;border-radius:10px;padding:10px 12px;cursor:pointer;flex:1}
+.phone button.ac{background:var(--ac);color:var(--on)}
+.phone button.danger{background:#d9534f;color:#fff}
+.phone input{font:14px inherit;font-family:inherit;width:100%;padding:10px 2px;background:none;border:0;border-bottom:1px solid var(--phu);color:var(--tx)}
+.phone button.sw{flex:none;width:40px;height:22px;padding:3px;border-radius:11px;background:var(--mem)}
+.phone .sw.on{background:var(--ac)}
+#app .stage{gap:12px;padding:12px}
+#app .slot:has(.vacant){border:1px dashed var(--mem)}.vacant small{color:var(--phu);font-size:14px}.vacant b{font-size:16px;color:var(--tx)}.plus{width:52px;height:52px;border-radius:50%;border:1px solid var(--vien);display:grid;place-content:center}
+/* Trang trí mùa lễ */
+.dc{position:absolute;pointer-events:none;max-width:none}
+#app .slot,#app .head,#app .side,#app .side .card,#app .log{position:relative}
+#app .slot>.dc{z-index:0}#app .head>*:not(.dc),#app .slot>.game,#app .side>*:not(.dc),#app .side .card>*:not(.dc),#app .log>*:not(.dc){position:relative;z-index:1}
+#app .slot>.head{z-index:1;position:relative}#app .slot>.head+.game{position:static}#app .slot>.head~.dc{z-index:2}#app .side>.dc,#app .side .card>.dc{z-index:2}
+.thread{position:absolute;width:1px;background:var(--phu);text-decoration:none}
+.greet{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;white-space:nowrap;color:#ffd64f;text-shadow:1.5px 1.5px #9a1414;pointer-events:none}
+.greet.light{color:#c81e1e;text-shadow:1.5px 1.5px #ffdc8c}.greet b{font:700 1.7em "Segoe Script",cursive}.greet i{font:italic 700 1.1em Cambria,serif}
+#phone{position:relative}.ph-screen{position:relative}.ph-fx{position:absolute;left:0;top:0;pointer-events:none;z-index:3}
+.ph-head{position:relative}.ph-head .greet{position:static;margin-left:auto;font-size:11px}
+.ph-card{position:relative}.ph-card>*:not(.dc){position:relative;z-index:1}.ph-card[data-card=account]{padding:20px 14px 40px}.ph-card[data-card=device]{padding:16px 16px 30px}
+.ph-foot{position:relative;height:84px;flex:none}.ph-list{display:flex;flex-direction:column;gap:4px;max-height:260px;overflow:auto}.ph-list button{flex:none;text-align:left}
+.ph-body{padding-top:22px}
 </style>
 </head>
 <body>
@@ -534,15 +572,16 @@
       </a>
 
       <nav class="nav-links">
-        <a href="#preview">Xem trước</a>
+        <a href="#preview">Demo Windows</a>
+        <a href="#mobile">Demo điện thoại</a>
         <a href="#download">Tải xuống</a>
         <a href="#features">Tính năng</a>
         <a href="#guide">Hướng dẫn</a>
         <a href="https://github.com/linhhq-vn/roblox-hub" target="_blank" rel="noopener">GitHub</a>
       </nav>
 
-      <a id="navDownloadBtn" href="https://github.com/linhhq-vn/roblox-hub/releases/latest" target="_blank" rel="noopener" class="btn btn-primary" style="padding: 9px 16px; font-size: 13px;">
-        Tải xuống Windows
+      <a id="navDownloadBtn" href="#download" class="btn btn-primary" style="padding: 9px 16px; font-size: 13px;">
+        Tải xuống
       </a>
     </div>
   </header>
@@ -555,7 +594,7 @@
         <br />
         <div class="hero-pill">
           <span class="dot"></span>
-          <span>Viết bằng Rust 100% • Nhẹ & Tối ưu cho Windows 10/11</span>
+          <span>Viết bằng Rust 100% • Windows 10/11 (64-bit) • Android 6.0 trở lên</span>
         </div>
 
         <h1>
@@ -567,8 +606,11 @@
         </p>
 
         <div class="hero-actions">
-          <a id="heroDownloadBtn" href="https://github.com/linhhq-vn/roblox-hub/releases/latest" target="_blank" rel="noopener" class="btn btn-primary">
-            Tải Roblox Hub v0.1.3 (Windows 64-bit)
+          <a id="heroDownloadBtn" href="#download" data-os="win" class="btn btn-primary">
+            🖥️ Tải cho Windows 10/11
+          </a>
+          <a id="heroAndroidBtn" href="#download" data-os="android" class="btn btn-primary">
+            📱 Tải cho Android 6.0+
           </a>
           <a href="https://github.com/linhhq-vn/roblox-hub" target="_blank" rel="noopener" class="btn btn-secondary">
             Xem mã nguồn trên GitHub
@@ -580,9 +622,14 @@
         </div>
 
         <div class="demo-wrap" id="preview">
+          <div class="os-tabs" role="group" aria-label="Chọn bản demo" style="justify-content:center" id="mobile">
+            <button type="button" data-demo="win" aria-pressed="true">🖥️ Demo Windows</button>
+            <button type="button" data-demo="phone" aria-pressed="false">📱 Demo điện thoại Android</button>
+          </div>
           <div class="seasons" role="group" aria-label="Xem thử giao diện mùa lễ">
             <span>Xem thử:</span>
             <button type="button" data-mua="" aria-pressed="true">Theo ngày</button>
+            <button type="button" data-mua="none" aria-pressed="false">Ngày thường</button>
             <button type="button" data-mua="noel" aria-pressed="false">🎄 Noel</button>
             <button type="button" data-mua="tet" aria-pressed="false">🧧 Tết</button>
             <button type="button" data-mua="he" aria-pressed="false">🏖️ Hè</button>
@@ -592,8 +639,13 @@
           <div class="demo-viewport" id="demoViewport">
             <div id="app"></div>
           </div>
+          <div id="phoneDemo" hidden>
+            <div class="req"><span>Android 6.0 (API 23) trở lên</span><span>Cùng Wi-Fi hoặc Tailscale</span><span>Máy tính chạy Roblox Hub, đã đặt mã PIN</span></div>
+            <div class="phone" id="phone" aria-label="Bản mô phỏng app Roblox Hub trên Android"></div>
+            <p class="hero-meta" style="margin-top:12px;text-align:center">Bản mô phỏng app, không kết nối tới máy nào. Đừng nhập mã hub hay PIN thật. Thao tác ở đây đổi luôn demo Windows.</p>
+          </div>
         </div>
-        <p class="hero-meta" style="margin-top:10px">Bản mô phỏng giao diện hub, không mở Roblox thật. Bấm đúp tiêu đề ô để phóng to, Ctrl + số để chuyển ô.</p>
+        <p class="hero-meta" id="winHint" style="margin-top:10px">Bản mô phỏng giao diện hub, không mở Roblox thật. Bấm đúp tiêu đề ô để phóng to, Ctrl + số để chuyển ô.</p>
       </div>
     </section>
 
@@ -606,13 +658,18 @@
           <p>Trang web tự động lấy danh sách phiên bản mới nhất trực tiếp từ GitHub Releases mỗi khi bạn phát hành bản cập nhật.</p>
         </div>
 
+        <div class="os-tabs" role="group" aria-label="Chọn hệ điều hành">
+          <button type="button" data-os="win" aria-pressed="true">🖥️ Windows</button>
+          <button type="button" data-os="android" aria-pressed="false">📱 Android</button>
+        </div>
+
         <div class="release-card">
           <div class="release-info">
             <h3>
               <span id="releaseTitle">Roblox Hub v0.1.3</span>
               <span class="release-tag" id="releaseBadge">Mới nhất</span>
             </h3>
-            <p id="releaseDesc">Hỗ trợ Windows 10 / Windows 11 (64-bit) • Tích hợp sẵn Multi-Instance Mutex Guard & Win32 Window Embedding.</p>
+            <p id="releaseDesc">Yêu cầu: Windows 10 hoặc Windows 11 (64-bit).</p>
             <div class="release-meta" id="releaseAssetMeta">Đang đồng bộ thông tin tệp từ GitHub...</div>
           </div>
 
@@ -630,6 +687,7 @@
             </a>
           </div>
         </div>
+        <p class="os-note" id="osNote"></p>
       </div>
     </section>
 
@@ -651,7 +709,7 @@
           <div class="feature-card"><h3>Server và game</h3><p>Tìm server đủ chỗ cho cả nhóm, Join bằng Job ID, lưu game yêu thích và xem lại server vừa chơi.</p></div>
           <div class="feature-card"><h3>Máy đỡ lag</h3><p>FPS và đồ họa thấp riêng từng tài khoản, mở giãn cách từng cửa sổ.</p></div>
           <div class="feature-card"><h3>Sao lưu và điện thoại</h3><p>Sao lưu tài khoản bằng file mã hóa. App Android xem trạng thái (thử nghiệm, chưa thử trên máy thật).</p></div>
-          <div class="feature-card"><h3>Giao diện mùa lễ</h3><p>Logo đổi theo mùa, theme Noel và Tết, tuyết rơi, hoa đào, hoa mai, lì xì và pháo hoa.</p></div>
+          <div class="feature-card"><h3>Giao diện mùa lễ</h3><p>Logo, chủ đề và hiệu ứng đổi theo Noel, Tết, Hè, Trung Thu và Halloween.</p></div>
           <div class="feature-card"><h3>Riêng tư</h3><p>Ẩn danh che tên và avatar trên giao diện hub. Khung hình Roblox không được che.</p></div>
         </div>
       </div>
@@ -699,41 +757,52 @@
       return mb >= 1 ? `${mb.toFixed(1)} MB` : `${(bytes / 1024).toFixed(0)} KB`;
     }
 
-    function applyReleaseToUI(release, isLatest) {
-      if (!release) return;
-      const tag = release.tag_name || 'v0.1.3';
-      const assets = release.assets || [];
-      const mainAsset =
-        assets.find(a => a.name.toLowerCase().endsWith('.exe')) ||
-        assets.find(a => a.name.toLowerCase().endsWith('.zip')) ||
-        assets[0];
+    let os = /Android/i.test(navigator.userAgent) ? 'android' : 'win';
+    const OS = {
+      win: { name: 'Windows', need: 'Yêu cầu: Windows 10 hoặc Windows 11 (64-bit).' },
+      android: { name: 'Android', need: 'Yêu cầu: Android 6.0 trở lên. App điều khiển từ xa, cần Roblox Hub đang chạy trên máy tính.' }
+    };
+    const RELEASES_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases`;
 
-      const downloadUrl = mainAsset ? mainAsset.browser_download_url : release.html_url;
-      const sizeText = mainAsset ? ` (${formatBytes(mainAsset.size)})` : '';
-      const fileNameText = mainAsset ? `Tệp: ${mainAsset.name}${sizeText}` : `Bản phát hành ${tag}`;
-      const pubDate = release.published_at
-        ? new Date(release.published_at).toLocaleDateString('vi-VN')
-        : '';
+    // Windows: ưu tiên bộ cài, rồi exe chạy thẳng, rồi zip. Android: file apk.
+    function assetsFor(release, kind) {
+      const list = (release && release.assets) || [];
+      const n = a => a.name.toLowerCase();
+      if (kind === 'android') return list.filter(a => n(a).endsWith('.apk'));
+      const rank = a => n(a).includes('setup') ? 0 : n(a).endsWith('.exe') ? 1 : 2;
+      return list.filter(a => n(a).endsWith('.exe') || n(a).endsWith('.zip')).sort((x, y) => rank(x) - rank(y));
+    }
 
-      document.getElementById('releaseTitle').textContent = `Roblox Hub ${tag}`;
-      document.getElementById('releaseBadge').textContent = isLatest ? 'Mới nhất' : 'Bản cũ';
-      document.getElementById('releaseBadge').style.display = 'inline-block';
-      document.getElementById('releaseAssetMeta').textContent =
-        `${fileNameText}${pubDate ? ' • Phát hành ngày ' + pubDate : ''}`;
-
-      const cardBtn = document.getElementById('cardDownloadBtn');
-      cardBtn.href = downloadUrl;
-      cardBtn.textContent = `Tải xuống ${tag}`; // tên file đã ghi ở dòng phía trên
-      cardBtn.title = mainAsset ? mainAsset.name : tag;
-
-      if (isLatest) {
-        document.getElementById('navVersionBadge').textContent = tag;
-        window.hubVersion = tag; draw();
-        document.getElementById('navDownloadBtn').href = downloadUrl;
-
-        const heroBtn = document.getElementById('heroDownloadBtn');
-        heroBtn.href = downloadUrl;
-        heroBtn.textContent = `Tải Roblox Hub ${tag} (Windows 64-bit)${sizeText}`;
+    function render() {
+      document.querySelectorAll('.os-tabs [data-os]').forEach(b => b.setAttribute('aria-pressed', b.dataset.os === os));
+      document.getElementById('releaseDesc').textContent = OS[os].need;
+      const select = document.getElementById('versionSelect');
+      const idx = parseInt(select.value, 10) || 0;
+      const release = allReleases[idx];
+      const btn = document.getElementById('cardDownloadBtn');
+      const note = document.getElementById('osNote');
+      const meta = document.getElementById('releaseAssetMeta');
+      note.textContent = '';
+      if (!release) {
+        btn.href = RELEASES_URL + '/latest';
+        btn.textContent = `Tải bản ${OS[os].name}`;
+        return;
+      }
+      const tag = release.tag_name;
+      const [main, ...others] = assetsFor(release, os);
+      document.getElementById('releaseTitle').textContent = `Roblox Hub ${tag} cho ${OS[os].name}`;
+      document.getElementById('releaseBadge').textContent = idx === 0 ? 'Mới nhất' : 'Bản cũ';
+      btn.href = main ? main.browser_download_url : release.html_url;
+      btn.textContent = main ? `Tải bản ${OS[os].name} ${tag}` : 'Xem bản phát hành';
+      const date = release.published_at ? ' • Phát hành ngày ' + new Date(release.published_at).toLocaleDateString('vi-VN') : '';
+      meta.textContent = main ? `Tệp: ${main.name} (${formatBytes(main.size)})${date}`
+        : `Bản ${tag} chưa có file cho ${OS[os].name}. Hãy chọn phiên bản khác.`;
+      if (others.length) {
+        note.append('File khác: ');
+        others.forEach((a, i) => {
+          const link = Object.assign(document.createElement('a'), { href: a.browser_download_url, textContent: a.name });
+          note.append(i ? ' • ' : '', link);
+        });
       }
     }
 
@@ -757,29 +826,30 @@
           select.appendChild(opt);
         });
 
-        applyReleaseToUI(releases[0], true);
+        document.getElementById('navVersionBadge').textContent = releases[0].tag_name;
+        window.hubVersion = releases[0].tag_name;
+        draw();
+        render();
       } catch (err) {
         document.getElementById('releaseAssetMeta').textContent =
           'Bấm nút bên cạnh để tải bản phát hành mới nhất trực tiếp trên GitHub Releases.';
       }
     }
 
-    function onSelectVersion() {
-      const idx = parseInt(document.getElementById('versionSelect').value, 10);
-      if (!isNaN(idx) && allReleases[idx]) {
-        applyReleaseToUI(allReleases[idx], idx === 0);
-      }
-    }
+    function onSelectVersion() { render(); }
+
+    document.querySelectorAll('[data-os]').forEach(el => el.addEventListener('click', () => { os = el.dataset.os; render(); }));
+    render();
 
     loadGitHubReleases();
 
     // 2. Cửa sổ demo: bố cục và nhãn theo mã nguồn hub
 const app=document.getElementById('app'),vp=document.getElementById('demoViewport');
 const KEYS='hub bang o vien mem tx phu the nut nut2 ac on gr'.split(' ');
-const TH={system:'Theo hệ thống',light:'Sáng',dark:'Tối',oneDark:'One Dark Pro',tokyoNight:'Tokyo Night',nord:'Nord',catppuccinLatte:'Catppuccin Latte',noel:'Noel',tet:'Tết'};
-const PAL={tet:'2a0c0e 3a1114 300e10 5c2226 7d3335 fff4dc dcb9a0 48171a 521b1e 682427 f2b632 3a0b0d 6fd08c',noel:'0f1a16 14241d 10201a 263d32 3a5646 f6f1e4 a9bcae 1b2f26 1f362b 2a4537 d6333f ffffff 4cc38a',dark:'0c0d10 14161b 11141c 282c37 323846 f3f4f6 8b93a3 1b1e25 1b1e25 242832 3b82f6 ffffff 34d399',light:'f1f5f9 ffffff f8fafc e2e8f0 cbd5e1 0f172a 56657a f1f5f9 f8fafc e2e8f0 2563eb ffffff 059669',oneDark:'1e222a 21252b 23272e 181a1f 3e4451 d7dae0 9da3af 2a2f38 2c313a 353b45 61afef 181a1f 98c379',nord:'2e3440 272c36 323946 222730 4c566a eceff4 a3b1c6 3b4252 3b4252 434c5e 88c0d0 2e3440 a3be8c',tokyoNight:'1a1b26 16161e 1f2335 13131a 3b4261 c0caf5 787c99 24283b 24283b 292e42 7aa2f7 16161e 9ece6a',catppuccinLatte:'eff1f5 e6e9ef f5f6fa ccd0da bcc0cc 4c4f69 6c6f85 e6e9ef dce0e8 ccd0da 1e66f5 ffffff 40a02b'};
+const TH={system:'Theo hệ thống',light:'Sáng',dark:'Tối',oneDark:'One Dark Pro',tokyoNight:'Tokyo Night',nord:'Nord',catppuccinLatte:'Catppuccin Latte',noel:'Noel',tet:'Tết',he:'Mùa hè',trungthu:'Trung Thu',halloween:'Halloween'};
+const PAL={he:'e3f6fd fff8e8 f2fbff a9d8ea c6e6f2 0b3a53 4b7288 ffffff d5eff9 bce4f3 ff7a1a ffffff 1f9d63',trungthu:'181413 211c1a 1d1917 3d3430 564a43 f6eedd bcae9c 2a2421 302925 3d3430 e6bd6a 2a1d08 93c98a',halloween:'140d1f 1c122b 180f25 3d2a58 553a78 f6eeff baa8d0 271a3a 2e1f45 3c2959 ff8a1f 2a1200 86d46a',tet:'2a0c0e 3a1114 300e10 5c2226 7d3335 fff4dc dcb9a0 48171a 521b1e 682427 f2b632 3a0b0d 6fd08c',noel:'0f1a16 14241d 10201a 263d32 3a5646 f6f1e4 a9bcae 1b2f26 1f362b 2a4537 d6333f ffffff 4cc38a',dark:'0c0d10 14161b 11141c 282c37 323846 f3f4f6 8b93a3 1b1e25 1b1e25 242832 3b82f6 ffffff 34d399',light:'f1f5f9 ffffff f8fafc e2e8f0 cbd5e1 0f172a 56657a f1f5f9 f8fafc e2e8f0 2563eb ffffff 059669',oneDark:'1e222a 21252b 23272e 181a1f 3e4451 d7dae0 9da3af 2a2f38 2c313a 353b45 61afef 181a1f 98c379',nord:'2e3440 272c36 323946 222730 4c566a eceff4 a3b1c6 3b4252 3b4252 434c5e 88c0d0 2e3440 a3be8c',tokyoNight:'1a1b26 16161e 1f2335 13131a 3b4261 c0caf5 787c99 24283b 24283b 292e42 7aa2f7 16161e 9ece6a',catppuccinLatte:'eff1f5 e6e9ef f5f6fa ccd0da bcc0cc 4c4f69 6c6f85 e6e9ef dce0e8 ccd0da 1e66f5 ffffff 40a02b'};
 const P=[[1,1],[2,1],[2,2],[3,2],[3,3]],RES=['Theo ô','1280×720','1920×1080'];
-const S={auto:1,hover:1,vm:0,sound:0,lock:1,saver:0,rejoin:0,anon:0,upd:1,ram:0,snow:1,lights:1,bo:2,side:1,log:1,set:0,tab:0,res:2,pref:null,theme:'nord',w:1,q:'',group:'',place:'',lt:'Tất cả',lq:'',max:null,swap:null,focus:0,pop:null,sets:[],timer:'',pin:'',fh:0,fo:0,status:'Sẵn sàng · cứ mở Roblox, cửa sổ sẽ tự vào đúng ô của hub',logs:[]};
+const S={auto:1,hover:1,vm:0,sound:0,lock:1,saver:0,rejoin:0,anon:0,upd:1,ram:0,snow:1,lights:1,bo:2,side:1,log:1,set:0,tab:0,res:2,pref:null,theme:'system',w:1,q:'',group:'',place:'',lt:'Tất cả',lq:'',max:null,swap:null,focus:0,pop:null,sets:[],timer:'',pin:'',fh:0,fo:0,status:'Sẵn sàng · cứ mở Roblox, cửa sổ sẽ tự vào đúng ô của hub',logs:[]};
 let U=null;
 let accs=[1,2,3].map(i=>({id:i,name:'NguoiChoi_0'+i,group:i<2?'Chính':'Phụ',slot:i<3?i-1:null,note:'',t:Date.now()-(i<3?4-i:0)*60000})),ext=[{id:9,name:'NguoiChoi_09',slot:2,t:Date.now()-60000}],seq=4,drag=null;
 const esc=t=>String(t).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
@@ -797,7 +867,7 @@ function open(a){if(!a||a.slot!==null||a.out)return;const i=free();if(i>8)return
 function need(){return Math.max(0,...all().map(a=>a.slot+1))}
 function grid(){let k=S.pref||0;while(k<4&&P[k][0]*P[k][1]<need())k++;return k}
 function slot(i,span){const a=at(i),c=S.swap!==null?'pick':'',st=span?'style="grid-column:1/3;justify-self:center;width:calc(50% - 4px)"':'';
- if(!a)return `<div class="slot ${c}" ${st} data-a="drop:${i}"><div class="game" style="display:grid;place-content:center">${S.swap!==null?'Bấm vào đây để chuyển cửa sổ sang ô này':'Trống · mở Roblox sẽ tự nhúng vào đây'}</div></div>`;
+ if(!a)return `<div class="slot ${c}" ${st} data-a="drop:${i}"><div class="game vacant"><span class="plus">+</span><b>SLOT 0${i+1}</b><small>${S.swap!==null?'Bấm vào đây để chuyển cửa sổ sang ô này':'Trống · mở Roblox sẽ tự nhúng vào đây'}</small></div></div>`;
  return `<div class="slot ${S.focus===i?'focus':c}" ${st} data-slot="${i}"><div class="head" data-head="${i}"><b class="no">SLOT 0${i+1}</b><b style="color:var(--tx)">${mask(a.name)}</b><span>▤ ${use(i)}<em>${mins(a)} · Đang chơi: Brookhaven RP</em>${S.sound?(S.focus===i?' 🔊':' 🔇'):''}</span>${b('shot:'+i,'Chụp')}${b('swap:'+i,'↻',S.swap===i?'ac':'')}${b('tach:'+i,'Tách')}${b('x:'+i,'✕')}</div><div class="game"><strong>Cửa sổ Roblox #${i+1}</strong><span class="pill">${S.res?'Giữ tỉ lệ 16:9':'Giãn đầy khung'}</span></div></div>`}
 function card(a,out){const on=a.slot!==null||a.out,no=a.slot===null?'':`Slot 0${a.slot+1} · `;return `<div class="card" ${out?'':`draggable="true" data-id="${a.id}"`}><div class="av">${S.anon?'?':esc(a.name.slice(-2))}</div><div class="info"><div>${on?`<span class="use">▤ ${use(a.id-1)}</span>`:''}<b>${mask(a.name)}</b></div><span class="sub">${on?`${no}${mins(a)} · Đang chơi: Brookhaven RP`:'Chưa mở'}</span><span>${!out&&a.group?`[${esc(a.group)}] `:''}${esc(a.note||'')}&nbsp;</span><div class="row">${out?b('kill:'+a.id,U.sidebar.dong):(on?b('',U.sidebar.dang_mo,'','disabled')+b('close:'+a.id,U.sidebar.dong):b('open:'+a.id,U.sidebar.mo,'ac'))+'<span style="flex:1"></span>'+b('m:fps'+a.id,a.fps?(a.fps===9999?'∞':a.fps)+' FPS':'FPS')+b('edit:'+a.id,U.sidebar.sua)+b('del:'+a.id,U.sidebar.xoa)}</div></div></div>`}
 function list(){const l=shown();return b('fh',`${S.fh?'▸':'▾'}  ${U.sidebar.ngan_hub} (${l.length})`,'fold')+(S.fh?'':l.map(a=>card(a)).join(''))+b('fo',`${S.fo?'▸':'▾'}  ${U.sidebar.ngan_ngoai} (${ext.length})`,'fold')+(S.fo?'':ext.map(a=>card(a,1)).join('')||'<span class="sub">Chưa có ai đang trong game</span>')}
@@ -812,7 +882,7 @@ const fill=(t,v)=>t.replace('{}',()=>v);
 const SW={tu_nhung:'auto',hover:'hover',chuot_ao:'vm',am_theo_o:'sound',khoa:'lock',tiet_kiem:'saver',vao_lai:'rejoin',an_danh:'anon'};
 function dialog(){const c=U.cai_dat,g=c.giao_dien,n=c.nhat_ky,w=c.giam_sat,m=c.bao_mat,body=[
 ()=>c.chung.filter(r=>SW[r.ma]).map(r=>sw(SW[r.ma],r.ten,r.ma==='chuot_ao'&&!S.res?c.chuot_ao_can_render:r.mo_ta)).join(''),
-()=>opt(fill(g.chu_de,TH[S.theme]),g.chu_de_mo_ta,b('m:theme',g.chon))+opt(g.thu_muc,g.thu_muc_mo_ta,b('demo',g.mo))+opt(fill(g.bo_goc,g.ten_bo_goc[S.bo]),g.bo_goc_mo_ta,b('m:bo',g.chon))+opt(fill(g.sidebar,`${g.ten_rong[S.w]} (${U.kich_thuoc.sidebar.rong[S.w]})`),g.sidebar_mo_ta,b('m:width',g.chon))+sw('snow',season()==='tet'?'Hoa, lì xì và pháo hoa':'Tuyết rơi','Tự hiện dịp Noel và Tết')+sw('lights',season()==='tet'?'Dây đèn lồng':'Dây đèn Noel','Dưới thanh trên, tự hiện dịp Noel và Tết'),
+()=>opt(fill(g.chu_de,TH[S.theme]||TH.system),g.chu_de_mo_ta,b('m:theme',g.chon))+opt(g.thu_muc,g.thu_muc_mo_ta,b('demo',g.mo))+opt(fill(g.bo_goc,g.ten_bo_goc[S.bo]),g.bo_goc_mo_ta,b('m:bo',g.chon))+opt(fill(g.sidebar,`${g.ten_rong[S.w]} (${U.kich_thuoc.sidebar.rong[S.w]})`),g.sidebar_mo_ta,b('m:width',g.chon))+sw('snow',sname(0),'Tự hiện theo mùa lễ')+sw('lights',sname(1),'Cả hình trang trí ở góc, tự hiện theo mùa lễ'),
 ()=>sw('log',n.khung,n.khung_mo_ta)+opt(n.thu_muc,n.thu_muc_mo_ta,b('demo',n.mo))+opt(n.xoa,n.xoa_mo_ta,b('clear',n.nut_xoa)),
 ()=>opt(w.tieu_de,w.canh_bao_mo_ta,`<span class="row"><input id="ram" style="width:68px;text-align:center" value="${S.ram}"> GB ${b('m:ram','▾')}</span>`)+sw('upd',w.ban_moi,w.ban_moi_mo_ta),
 ()=>opt(m.ma_pin,S.pin?(S.pinOff?m.dang_tat:m.dang_bat):m.chua_bat,b('pin',S.pin?m.doi:m.dat))+(S.pin?opt(m.khoa_pin,m.khoa_pin_mo_ta,b('pinlock',S.pinOff?'Bật':'Tắt'))+(S.pinOff?'':opt(m.khoa_ngay,m.khoa_mo_ta,b('hidehub',m.khoa))):'')+opt('Sao lưu tài khoản','File mã hóa bằng mật khẩu',b('backup','Tạo file'))+opt(m.dien_thoai,m.dien_thoai_mo_ta,b('phone','Xem'))];
@@ -824,7 +894,7 @@ function items(m){const g=[...new Set(accs.map(a=>a.group).filter(Boolean))],T=U
  width:U.cai_dat.giao_dien.ten_rong.map((t,i)=>['w:'+i,(S.w===i?'✓ ':'')+`${t} (${U.kich_thuoc.sidebar.rong[i]})`]),
  ram:[0,1,1.5,2,3,4].map(x=>['ram:'+x,(S.ram===x?'✓ ':'')+(x?x+' GB':U.cai_dat.giam_sat.tat)]),
  bo:U.cai_dat.giao_dien.ten_bo_goc.map((t,i)=>['bo:'+i,(S.bo===i?'✓ ':'')+t]),
- theme:Object.entries(TH).map(([k,v])=>['th:'+k,(S.theme===k?'✓ ':'')+v]),
+ theme:themeList().map(k=>['th:'+k,(S.theme===k?'✓ ':'')+TH[k]]),
  join:accs.filter(a=>a.slot!==null).map(a=>['join:'+a.id,mask(a.name)]),
  timer:[1,2,4].map(n=>['timer:'+n,fill(T.sau_gio,n)]).concat([['timer:0',T.tat_hen]]),
  hist:[['srv:a','Brookhaven RP · vừa xong'],['srv:b','Blox Fruits · 2 giờ trước']],
@@ -832,13 +902,15 @@ function items(m){const g=[...new Set(accs.map(a=>a.group).filter(Boolean))],T=U
  dels:S.sets.map((s,i)=>['dels:'+i,esc(s.n)])}[m.startsWith('fps')?'fps':m]||[...g.map(x=>[`to:${m.slice(3)}:${x}`,x]),['new:'+m.slice(3),T.nhom_moi],[`to:${m.slice(3)}:`,T.bo_nhom]]}
 const menu=(m,x,y)=>`<div class="pop" style="left:${x}px;top:${y}px">${items(m).map(i=>b(i[0],i[1])).join('')||'<span class="sub">Trống</span>'}</div>`;
 function lines(){return S.logs.filter(l=>(S.lt==='Tất cả'||l[2]===S.lt)&&l[1].toLowerCase().includes(S.lq.toLowerCase())).map(l=>`<div><time>${l[0]}</time>${hide(l[1])}</div>`).join('')}
-function draw(){if(!U)return;const th=S.theme==='system'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):S.theme;PAL[th].split(' ').forEach((c,i)=>app.style.setProperty('--'+KEYS[i],'#'+c));
+function draw(){if(!U)return;PAL[effective()].split(' ').forEach((c,i)=>app.style.setProperty('--'+KEYS[i],'#'+c));
  const {thanh_tren:T,dau_o:H,sidebar:D,the:C,cai_dat:G}=U.kich_thuoc;
  Object.entries({bar:T.cao,'bar-btn':T.cao-2*T.le_doc-1,head:H.cao,'side-pad':D.le,'side-btn':D.nut_cao,'side-btn2':D.nut_hang_hai_cao,card:C.cao,'card-btn':C.nut_cao,'dlg-w':G.rong,'dlg-h':G.cao,nav:G.menu_rong,row:G.dong_cao,row1:G.dong_don_cao,'row-gap':G.cach_dong}).forEach(([n,v])=>app.style.setProperty('--k-'+n,v+'px'));
  const k=grid(),[c,r]=P[k],one=S.max!==null&&at(S.max),n=need(),cells=one?[S.max]:[...Array(c*r).keys()].slice(0,k===2&&(n===2||n===3)?n:c*r),old=app.querySelector('.list')?.scrollTop;
  app.dataset.bo=S.bo;
  app.innerHTML=`<div class="tt"><img data-logo="ico" src="${logoSrc('ico')}" alt=""><b>Roblox Hub${window.hubVersion?' '+esc(window.hubVersion):''}${S.timer?' · đóng sau '+S.timer+' giờ':''}</b><span>⠿</span><span>⠿</span><span style="color:#bf616a">⠿</span></div><div class="bar"><input id="place" style="width:${U.kich_thuoc.thanh_tren.o_id_game}px" placeholder="Nhập ID hoặc link game" value="${esc(S.place)}"><div class="grp">${b('release',every().some(z=>z.out)?U.thanh_tren.nhung_lai:U.thanh_tren.tra_ra,'',nw('tra_ra'))}${b('res',(S.res?'● ':'')+U.thanh_tren.render+': '+(S.res?RES[S.res]:U.thanh_tren.theo_o),S.res?'rd':'',nw('render'))}</div><div class="grp">${b('side',U.thanh_tren.tai_khoan,'',nw('tai_khoan'))}</div><span style="flex:1"></span><div class="grp">${b('grid:',U.thanh_tren.luoi_tu_dong,S.pref===null?'ac':'',nw('luoi_tu_dong'))}${P.map((p,i)=>b('grid:'+i,p.join('×'),S.pref===i?'ac':'',nw('luoi')+(p[0]*p[1]<need()?' disabled':''))).join('')}</div>${b('log','<svg class="ic" viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l6.5 5L2 14M10.5 14H16"/></svg>','',nw('nhat_ky')+' aria-label="Nhật ký"')}${b('set','<svg class="ic" viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="4.5" stroke-width="3"/><path stroke-width="3" d="M14.2 9h1.9M12.7 12.7l1.3 1.3M9 14.2v1.9M5.3 12.7L4 14M3.8 9H1.9M5.3 5.3L4 4M9 3.8V1.9M12.7 5.3L14 4"/></svg>','',nw('cai_dat')+' aria-label="Cài đặt"')}</div><div class="mid"><div class="stage" style="grid-template:repeat(${one?1:r},1fr)/repeat(${one?1:c},1fr)">${cells.map((i,x)=>slot(i,cells.length===3&&k===2&&x===2)).join('')}</div>${S.side?side():''}</div>${S.log?`<div class="log"><div class="row"><b>Nhật ký</b>${['Tất cả','Thông tin','Cảnh báo','Lỗi'].map(t=>b('lt:'+t,t,S.lt===t?'ac':'')).join('')}<span style="flex:1"></span><input id="lq" style="width:188px" placeholder="Lọc dòng" value="${esc(S.lq)}">${b('copy','Chép')}${b('clear','Xóa')}${b('log','✕')}</div><div class="lines">${lines()}</div></div>`:''}<div class="stat"><i></i><span>${hide(S.status)}</span>${S.upd?b('demo','Có bản mới · bấm để xem trên GitHub'):''}<span>Lưới: ${S.pref===null&&!need()?'Auto':P[k].join('×')}  •  ${all().filter(a=>!a.out).length} cửa sổ Roblox</span></div>${S.set?dialog():''}${S.ask?asking():''}${S.pop?menu(S.pop.m,S.pop.x,S.pop.y)+(S.pop.sub?menu(S.pop.sub,S.pop.sx,S.pop.sy):''):''}`;
  app.append(fx);
+ decorate();
+ phone();
  if(old)app.querySelector('.list').scrollTop=old}
 // Hiệu ứng mùa lễ như hub: chỉ trên nền trống. Noel từ 1/12 đến 2/1, Tết theo assets/lich.txt.
 // Nút dưới bản demo cho xem thử mùa khác.
@@ -850,7 +922,7 @@ he 05-31 08-31
 trungthu 2027-09-01 2027-09-16
 halloween 10-15 11-01`;
 const LOGO={noel:'Noel',tet:'TetHoliday',he:'Summer',trungthu:'TrungThu',halloween:'Halloween'};
-function season(){if(preview)return preview;const d=new Date(),md=(d.getMonth()+1)*100+d.getDate(),full=d.getFullYear()*10000+md;
+function season(){if(preview)return preview==='none'?'':preview;const d=new Date(),md=(d.getMonth()+1)*100+d.getDate(),full=d.getFullYear()*10000+md;
  for(const line of lich.split('\n')){const [name,from,to]=line.trim().split(/\s+/);if(!LOGO[name]||!to)continue;
   // Dài hơn 5 ký tự là có ghi năm. from > to là đợt vắt qua năm mới.
   const today=from.length>5?full:md,f=+from.replace(/-/g,''),t=+to.replace(/-/g,'');
@@ -859,44 +931,173 @@ function season(){if(preview)return preview;const d=new Date(),md=(d.getMonth()+
 function logoSrc(kind){const m=LOGO[season()];return kind==='png'?`./assets/${m?'Logo'+m:'logo'}.png`:`./assets/icon${m||''}.ico`}
 function logos(){document.querySelectorAll('[data-logo]').forEach(n=>{const src=logoSrc(n.dataset.logo);if(n.getAttribute('src')!==src)n.setAttribute('src',src)});
  const icon=document.querySelector('link[rel=icon]'),href=logoSrc('ico');if(icon.getAttribute('href')!==href)icon.setAttribute('href',href)}
-const fx=Object.assign(document.createElement('canvas'),{width:2032,height:1270});
-fx.style.cssText='position:absolute;left:0;top:0;pointer-events:none';
-const R=Math.random,TAU=Math.PI*2;
-const flakes=Array.from({length:45},(_,i)=>({x:R()*2032,y:R()*1270,r:i%5?1.5+R()*2:6+R()*2,star:!(i%5),
- env:i%9===4,flower:i%4===0,mai:i%4===0?i%8===0:i%2===1,a:R()*TAU,tilt:(R()-.5)*.9,
- size:i%9===4?20+R()*5:i%4===0?12+R()*4:6+R()*3}));
-const oval=(g,x,y,rx,ry,a=0)=>{g.beginPath();g.ellipse(x,y,rx,ry,a,0,TAU);g.fill()};
-function tetPiece(g,f){const h=f.size/2;g.save();g.translate(f.x,f.y);
- if(f.env){g.rotate(f.tilt);g.fillStyle='#e12328';g.fillRect(-h*.56,-h*.82,h*1.12,h*1.64);
-  g.fillStyle='#af141e';g.beginPath();g.moveTo(-h*.56,-h*.82);g.lineTo(h*.56,-h*.82);g.lineTo(h*.56,-h*.6);g.quadraticCurveTo(0,-h*.05,-h*.56,-h*.6);g.fill();
-  g.strokeStyle=g.fillStyle='#ffcd46';g.lineWidth=1.4;g.beginPath();g.moveTo(-h*.56,-h*.6);g.quadraticCurveTo(0,-h*.05,h*.56,-h*.6);g.stroke();oval(g,0,-h*.32,h*.2,h*.2)}
- else{g.fillStyle=f.mai?'#ffd028':'#ff8caf';
-  if(f.flower){for(let k=0;k<5;k++){const t=f.a+k*TAU/5;oval(g,Math.cos(t)*h*.52,Math.sin(t)*h*.52,h*.46,h*.4,t)}g.fillStyle=f.mai?'#d75a00':'#ffd75a';oval(g,0,0,h*.24,h*.24)}
-  else oval(g,0,0,h,h*.6,f.a)}
- g.restore()}
-// Ba chùm pháo hoa nổ lệch nhau, mỗi chùm một màu.
-function fireworks(g,tick,w,H){const rnd=n=>{const v=Math.sin(n*127.1)*43758.5453;return v-Math.floor(v)};
- ['#ffc828','#ff4646','#3cc878'].forEach((color,bu)=>{const time=tick+bu*50,age=time%150;if(age>=36)return;
-  const seed=Math.floor(time/150)*3+bu+1,t=age/36,spread=(1-(1-t)**2)*90;
-  const cx=w*(.1+.8*rnd(seed)),cy=H*(.15+.45*rnd(seed+.5));g.fillStyle=color;g.globalAlpha=1-t*t;
-  for(let k=0;k<16;k++){const an=k/16*TAU,d=k%2?spread*.6:spread;oval(g,cx+Math.cos(an)*d,cy+Math.sin(an)*d+t*t*30,3.5,3.5)}});g.globalAlpha=1}
-let tick=0;
-setInterval(()=>{const g=fx.getContext('2d'),st=app.querySelector('.stage'),mua=season();g.clearRect(0,0,2032,1270);
- if(!st||(mua!=='noel'&&mua!=='tet'))return;tick++;
- const tet=mua==='tet',top=st.offsetTop,w=st.offsetWidth,H=1270,step=tet?48:36;
- if(S.lights)for(let i=0,x=0;x<w;i++,x+=step){const blink=(i+Math.floor(tick/15))%2,mid=x+step/2;g.globalAlpha=1;g.strokeStyle='#8b93a3';g.lineWidth=1;g.beginPath();g.moveTo(x,top);g.lineTo(mid,top+(tet?2:3));g.lineTo(x+step,top);g.stroke();
-  if(tet){g.fillStyle=blink?'#e0262a':'#ae2328';oval(g,mid,top+8,6,5);g.fillStyle='#ffc42e';g.fillRect(mid-3,top+2,6,2);g.fillRect(mid-3,top+12,6,2);g.fillRect(mid-1,top+14,2,2)}
-  else{g.globalAlpha=blink?1:.45;g.fillStyle=['#ff5a5f','#ffd166','#4cc38a','#5aa9ff'][i%4];oval(g,mid,top+7,3,4)}}
+const SPR={"banh": [158, 152], "bi_ngo": [162, 144], "bong": [155, 151], "ca_chep": [148, 161], "canh_dao": [162, 144], "canh_mai": [165, 146], "cay": [117, 158], "chuong": [164, 152], "dau_lau": [112, 136], "den_sao": [128, 161], "doi": [168, 71], "dua_hau": [159, 85], "goc_dua": [141, 149], "goc_noel": [157, 140], "holly": [149, 120], "kem": [106, 156], "keo": [97, 150], "lixi": [158, 143], "ma": [107, 141], "mang_nhen": [172, 161], "mat_troi": [169, 159], "mu": [166, 123], "mu_phu_thuy": [161, 150], "nhen": [126, 161], "phao": [79, 161], "qua": [126, 119], "sao_bien": [153, 147], "tho": [114, 161], "thoi_vang": [155, 88], "xu": [162, 155]};
+const UI_EMBED={"kich_thuoc":{"thanh_tren":{"cao":56,"le_doc":11,"o_id_game":220,"cach_nut":8,"nut":{"luu_game":56,"tra_ra":112,"render":168,"tai_khoan":130,"luoi_tu_dong":60,"luoi":52,"nhat_ky":46,"cai_dat":44}},"dau_o":{"cao":30},"sidebar":{"rong":[380,420,460],"le":14,"nut_cao":36,"nut_hang_hai_cao":32},"the":{"cao":96,"nut_cao":28},"cai_dat":{"rong":640,"cao":624,"menu_rong":166,"dong_cao":48,"dong_don_cao":40,"cach_dong":8}},"thanh_tren":{"luu":"Lưu","nhung_lai":"Nhúng lại","tra_ra":"Trả tất cả ra","render":"Render","theo_o":"Theo ô","tai_khoan":"Tài khoản","luoi_tu_dong":"Auto"},"sidebar":{"them":"+ Thêm tài khoản","mo_roblox":"Mở Roblox","mo_tat_ca":"Mở tất cả","dong_tat_ca":"Đóng tất cả","mo_loc":"Mở đã lọc","dong_loc":"Đóng đã lọc","mo_nhom":"Mở nhóm","dong_nhom":"Đóng nhóm","nhom":"Nhóm ▾","ngan_hub":"Tài khoản trong hub","ngan_ngoai":"Mở bằng Roblox","mo":"Mở","join":"Join","lay_job":"Lấy Job ID","dang_mo":"Đang mở","dong":"Đóng","sua":"Sửa","xoa":"Xóa","dang_nhap_lai":"Đăng nhập lại"},"menu_them":[{"ma":"cookie","ten":"Dán cookie từ clipboard"},{"ma":"cai_dat","ten":"Cài đặt…"},{"ma":"cung_server","ten":"Vào cùng server ▸","vach":true},{"ma":"tim_server","ten":"Tìm server đủ chỗ cho các acc đang hiện"},{"ma":"lich_su","ten":"Server vừa chơi ▸"},{"ma":"gian_cach","ten":"Mở giãn cách (đợi vào game)"},{"ma":"chup","ten":"Chụp tất cả ô"},{"ma":"hen_gio","ten":"Hẹn giờ đóng Roblox ▸"},{"ma":"thoi_gian","ten":"Thời gian chơi…"},{"ma":"luu_bo","ten":"Lưu bộ làm việc đang mở…","vach":true}],"o_nhap":{"hoan_tac":"Hoàn tác","cat":"Cắt","chep":"Sao chép","dan":"Dán","xoa":"Xóa","chon_het":"Chọn tất cả"},"menu":{"chua_ai":"Chưa có ai đang trong game","sau_gio":"Sau {} giờ","tat_hen":"Tắt hẹn giờ","mo_bo":"Mở bộ: {}","xoa_bo":"Xóa bộ làm việc ▸","tat_ca_tk":"Tất cả tài khoản","dat_nhom":"Đặt nhóm cho {} ▸","nhom_moi":"Nhóm mới…","bo_nhom":"Bỏ khỏi nhóm","chua_co_server":"Chưa có server nào","fps_giu":"Theo Roblox","fps_khong_gioi_han":"Không giới hạn","do_hoa_thap":"Đồ họa thấp","them_yeu_thich":"Thêm game đang chọn vào yêu thích","bo_yeu_thich":"Bỏ khỏi yêu thích ▸","chua_co_game":"Chưa có game. Nhập ID ở thanh trên"},"cai_dat":{"tieu_de":"Cài đặt","trang":["Chung","Giao diện","Nhật ký","Giám sát","Bảo mật"],"chung":[{"ma":"tu_nhung","ten":"Tự nhúng","mo_ta":"Cửa sổ Roblox mới tự vào ô"},{"ma":"hover","ten":"Hover","mo_ta":"Ô đang rê chuột vào nhận phím"},{"ma":"chuot_ao","ten":"Chuột ảo","mo_ta":"Dùng chuột trên cửa sổ thu nhỏ"},{"ma":"am_theo_o","ten":"Âm theo ô","mo_ta":"Chỉ ô đang rê chuột có tiếng"},{"ma":"khoa","ten":"Khóa","mo_ta":"Cho phép mở nhiều cửa sổ Roblox"},{"ma":"tiet_kiem","ten":"Tiết kiệm","mo_ta":"Giảm tải cho máy khi mở nhiều cửa sổ"},{"ma":"vao_lai","ten":"Tự vào lại","mo_ta":"Mở lại tài khoản khi bị văng"},{"ma":"an_danh","ten":"Ẩn danh","mo_ta":"Che tên và ảnh tài khoản trong hub"}],"chuot_ao_can_render":"Cần bật Render trên thanh công cụ trước","giao_dien":{"chu_de":"Chủ đề: {}","chu_de_mo_ta":"Lấy từ các file trong thư mục theme","chon":"Chọn ▾","thu_muc":"Thư mục theme","thu_muc_mo_ta":"Sửa màu hoặc thêm chủ đề mới","mo":"Mở","bo_goc":"Bo góc: {}","bo_goc_mo_ta":"Áp dụng cho ô, thẻ, nút, menu và cửa sổ","ten_bo_goc":["Vuông","Bo nhẹ","Bo tròn"],"sidebar":"Sidebar: {}","sidebar_mo_ta":"Độ rộng khung tài khoản bên phải","ten_rong":["Vừa","Rộng","Rất rộng"]},"nhat_ky":{"khung":"Khung nhật ký","khung_mo_ta":"Hiện ở cuối cửa sổ hub","thu_muc":"Thư mục log","thu_muc_mo_ta":"Nơi chứa roblox-hub.log","mo":"Mở","xoa":"Xóa nhật ký","xoa_mo_ta":"Giữ lại roblox-hub-crash.log","nut_xoa":"Xóa"},"giam_sat":{"canh_bao_mo_ta":"Gõ số GB rồi Enter · 0 = tắt","tieu_de":"Cảnh báo RAM","tat":"Tắt","ban_moi":"Báo bản mới","ban_moi_mo_ta":"Hỏi GitHub lúc mở hub và 6 giờ một lần"},"bao_mat":{"ma_pin":"Mã PIN","dang_bat":"Đang bật: hỏi khi mở hub","chua_bat":"Chỉ ngăn người dùng chung máy bấm vào hub","doi":"Đổi","dat":"Đặt","dang_tat":"Đã đặt, khóa đang tắt","khoa_pin":"Khóa PIN","khoa_pin_mo_ta":"Tắt thì vẫn giữ mã PIN để bật lại","khoa_ngay":"Khóa ngay","khoa_mo_ta":"Ẩn hub xuống khay","khoa":"Khóa","dien_thoai":"Điện thoại Android","dien_thoai_mo_ta":"Xem trạng thái qua Wi-Fi hoặc Tailscale","dien_thoai_can_pin":"Bấm công tắc để đặt mã PIN trước","dieu_khien":"Cho điện thoại điều khiển","dieu_khien_mo_ta":"Công tắc, chủ đề, mở, đóng và xóa tài khoản","ma_hub":"Mã hub: {}","ma_hub_mo_ta":"Nhập mã này và PIN trên điện thoại","da_ghep":"Điện thoại đã ghép: {}","da_ghep_mo_ta":"Bỏ ghép thì phải ghép lại từ đầu","bo_het":"Bỏ hết","sao_luu":"Sao lưu tài khoản","sao_luu_mo_ta":"File mã hóa bằng mật khẩu","tao_file":"Tạo file","khoi_phuc":"Khôi phục tài khoản","khoi_phuc_mo_ta":"Đọc file sao lưu từ máy khác","chon_file":"Chọn file"}}};
+Object.assign(PAL,{"lavenderMist": "f4f1fa eae5f5 faf8fe d8d0ea c2b7db 251e38 60567a ece7f6 e2dcf2 d2c9e8 7c3aed ffffff 0d9488", "solarizedLight": "fdf6e3 eee8d5 fefbf0 dcd5c1 c8c0ab 073642 586e75 eee8d5 e5dec9 d8d0b8 268bd2 fdf6e3 859900", "noel": "0f1a16 14241d 10201a 263d32 3a5646 f6f1e4 a9bcae 1b2f26 1f362b 2a4537 d6333f ffffff 4cc38a", "dracula": "282a36 21222c 2f313e 191a21 44475a f8f8f2 9ea8c4 343746 343746 44475a bd93f9 191a21 50fa7b", "monokaiPro": "2d2a2e 221f22 363237 19171a 4d474f fcfcfa a59fa8 3b373d 403b42 524c54 ff9e64 19171a a9dc76", "halloween": "140d1f 1c122b 180f25 3d2a58 553a78 f6eeff baa8d0 271a3a 2e1f45 3c2959 ff8a1f 2a1200 86d46a", "retroTerminal": "09120d 060d09 0e1a13 172b20 244232 c8f7dc 73a88a 101f17 14261c 1d3628 22c55e 060d09 34d399", "rosePineDawn": "faf4ed f2e9e1 fffaf3 dfdad9 cecacd 575279 797593 f2e9e1 ece3da e2d7cc b4637a fffaf3 286983", "dark": "0c0d10 14161b 11141c 282c37 323846 f3f4f6 8b93a3 1b1e25 1b1e25 242832 3b82f6 ffffff 34d399", "light": "f1f5f9 ffffff f8fafc e2e8f0 cbd5e1 0f172a 56657a f1f5f9 f8fafc e2e8f0 2563eb ffffff 059669", "oledPitch": "000000 07080a 0b0d10 171a21 262c38 f4f6fb 8d96a8 0e1015 12151c 1a1e28 00e5ff 000000 00e676", "mintCream": "eef7f4 e1f0eb f7fcfa c8dfd7 aecbc1 132a24 496b61 e5f2ed d8ebe4 c5dfd6 0d9488 ffffff 16a34a", "gruvboxDark": "282828 1d2021 32302f 17191a 504945 ebdbb2 a89984 3c3836 3c3836 504945 fabd2f 1d2021 b8bb26", "tokyoNight": "1a1b26 16161e 1f2335 13131a 3b4261 c0caf5 787c99 24283b 24283b 292e42 7aa2f7 16161e 9ece6a", "cyberpunkNeon": "120d1d 0c0814 191229 2b1e45 45306e f7f2ff b0a3cc 1f1633 24193b 322252 fce300 120d1d 00f5d4", "mochaEspresso": "201915 17120f 29201b 382b24 524036 f3e9e2 b9a496 30251f 382b24 4a3930 d4a373 17120f 95b889", "tet": "2a0c0e 3a1114 300e10 5c2226 7d3335 fff4dc dcb9a0 48171a 521b1e 682427 f2b632 3a0b0d 6fd08c", "matchaZen": "18201b 121814 1e2822 2a382f 3d5044 e6efe9 9cb0a3 222d26 27342c 334439 8fd19e 121814 6ee7b7", "icebergFrost": "eef3f8 e3ebf3 f8fafd cfdbe7 b6c7d9 162230 50647a e5edf5 dce6f0 c9d7e6 0284c7 ffffff 059669", "catppuccinMocha": "1e1e2e 181825 242437 11111b 45475a cdd6f4 9399b2 313244 313244 45475a 89b4fa 11111b a6e3a1", "sunsetEmber": "221618 191012 2b1c1f 3b2529 57373d fbe9e7 c7a5a0 332024 3d262b 523339 ff7043 191012 81c784", "catppuccinLatte": "eff1f5 e6e9ef f5f6fa ccd0da bcc0cc 4c4f69 6c6f85 e6e9ef dce0e8 ccd0da 1e66f5 ffffff 40a02b", "oneDark": "1e222a 21252b 23272e 181a1f 3e4451 d7dae0 9da3af 2a2f38 2c313a 353b45 61afef 181a1f 98c379", "nord": "2e3440 272c36 323946 222730 4c566a eceff4 a3b1c6 3b4252 3b4252 434c5e 88c0d0 2e3440 a3be8c", "he": "e3f6fd fff8e8 f2fbff a9d8ea c6e6f2 0b3a53 4b7288 ffffff d5eff9 bce4f3 ff7a1a ffffff 1f9d63", "trungthu": "181413 211c1a 1d1917 3d3430 564a43 f6eedd bcae9c 2a2421 302925 3d3430 e6bd6a 2a1d08 93c98a"});Object.assign(TH,{"lavenderMist": "Lavender Mist", "solarizedLight": "Solarized Light", "noel": "Noel", "dracula": "Dracula", "monokaiPro": "Monokai Pro", "halloween": "Halloween", "retroTerminal": "Retro Terminal", "rosePineDawn": "Rosé Pine Dawn", "dark": "Tối", "light": "Sáng", "oledPitch": "OLED Pitch", "mintCream": "Mint Cream", "gruvboxDark": "Gruvbox Dark", "tokyoNight": "Tokyo Night", "cyberpunkNeon": "Cyberpunk Neon", "mochaEspresso": "Mocha Espresso", "tet": "Tết", "matchaZen": "Matcha Zen", "icebergFrost": "Iceberg Frost", "catppuccinMocha": "Catppuccin Mocha", "sunsetEmber": "Sunset Ember", "catppuccinLatte": "Catppuccin Latte", "oneDark": "One Dark Pro", "nord": "Nord", "he": "Mùa hè", "trungthu": "Trung Thu"});
+// ── Hiệu ứng và hình trang trí theo mùa, chuyển từ src/snow.rs, src/decor.rs, src/banner.rs ──
+const TAU=Math.PI*2,SEASONAL=['noel','tet','he','trungthu','halloween'];
+// Chủ đề mùa chỉ mở đúng mùa; "Theo hệ thống" đến mùa nào dùng màu mùa đó (src/theme.rs).
+function effective(){let t=S.theme;const m=season();if(SEASONAL.includes(t)&&t!==m)t='system';
+ if(t==='system')t=m||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');return PAL[t]?t:'dark'}
+const themeList=()=>{const top=['system','light','dark','oneDark','tokyoNight'];return Object.keys(TH).filter(k=>!SEASONAL.includes(k)||k===season()).sort((a,b)=>(top.indexOf(a)+99)%99-(top.indexOf(b)+99)%99)};
+const colors=()=>Object.fromEntries(PAL[effective()].split(' ').map((c,i)=>[KEYS[i],'#'+c]));
+const isDark=()=>{const n=parseInt(colors().hub.slice(1),16);return ((n>>16&255)*3+(n>>8&255)*6+(n&255))/10<=150};
+const SNAME={noel:['Tuyết rơi','Dây đèn Noel'],tet:['Hoa, lì xì, bánh chưng, pháo hoa','Dây đèn lồng'],he:['Bong bóng, lá dừa và vỏ sò','Dây cờ mùa hè'],trungthu:['Đom đóm, lá vàng và bánh trung thu','Đèn ông sao'],halloween:['Dơi, bí ngô và lá khô','Dây đèn bí ngô']};
+const sname=i=>(SNAME[season()]||SNAME.noel)[i];
+
+// Bộ hình: [tên, bề rộng, lật]
+const it=(n,w,m)=>[n,w,m];
+const SETS={
+ noel:{tl:it('goc_noel',140),tr:it('goc_noel',140,1),bl:[it('cay',84),it('qua',48)],br:[it('qua',58),it('keo',40)],head:[it('holly',26),it('chuong',40),it('holly',26)],side:[it('mu',30),it('qua',22)],log:[it('cay',54),it('qua',36)],hang:[['chuong',58],['holly',48]],stand:[['cay',96],['qua',60],['keo',44],['qua',44]]},
+ tet:{tl:it('canh_mai',160),tr:it('canh_dao',160,1),bl:[it('lixi',90),it('thoi_vang',60)],br:[it('phao',56),it('lixi',66)],head:[it('phao',24),it('lixi',40),it('phao',24)],side:[it('lixi',28),it('xu',22)],log:[it('thoi_vang',50),it('xu',30)],hang:[['phao',48],['lixi',54]],stand:[['thoi_vang',72],['lixi',84],['xu',48]]},
+ he:{tl:it('goc_dua',165),tr:it('mat_troi',100),bl:[it('bong',76),it('sao_bien',50)],br:[it('kem',60),it('dua_hau',80)],head:[it('sao_bien',28),it('mat_troi',40),it('dua_hau',34)],side:[it('kem',24),it('sao_bien',26)],log:[it('dua_hau',54),it('bong',36)],hang:[['sao_bien',46],['mat_troi',62]],stand:[['bong',74],['dua_hau',86],['kem',56],['sao_bien',52]]},
+ trungthu:{tl:null,tr:it('ca_chep',100),bl:[it('tho',90),it('banh',54)],br:[it('den_sao',80),it('banh',58)],head:[it('banh',28),it('den_sao',36),it('ca_chep',36)],side:[it('tho',26),it('banh',24)],log:[it('banh',40),it('tho',40)],hang:[['den_sao',68],['ca_chep',72]],stand:[['tho',90],['banh',56],['banh',44]]},
+ halloween:{tl:it('mang_nhen',140),tr:it('mang_nhen',140,1),bl:[it('bi_ngo',92),it('dau_lau',46)],br:[it('bi_ngo',74),it('ma',52)],head:[it('doi',40),it('bi_ngo',36),it('doi',40,1)],side:[it('mu_phu_thuy',30),it('ma',22)],log:[it('ma',34),it('bi_ngo',46)],hang:[['nhen',52],['doi',62]],stand:[['bi_ngo',92],['ma',58],['bi_ngo',62],['dau_lau',46]]}};
+const hOf=(n,w)=>w*SPR[n][1]/SPR[n][0];
+function put(parent,name,w,x,y,mirror,turn){if(!parent||w<=0)return;const i=document.createElement('img');i.className='dc';i.alt='';i.src=`./assets/trang_tri/${name}.png`;
+ i.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${hOf(name,w)}px;transform:${turn?'rotate(45deg)':''}${mirror?' scaleX(-1)':''}`;parent.append(i)}
+const newYear=()=>{if(preview==='tet')return 2027;if(preview)return 0;const d=new Date(),day=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate());
+ for(const l of lich.split('\n')){const [n,f]=l.trim().split(/\s+/);if(n!=='tet')continue;const since=Math.round((day-Date.parse(f))/864e5),y=+f.slice(0,4);const first=y>=2033&&y<=2048&&![2039,2040,2041].includes(y)?5:6;if(since===first&&d.getHours()>=20||since>first&&since<=9)return y}return 0};
+const greet=y=>`<b>Happy New Year ${y}</b><i>✿ Chúc mừng năm mới ${['Giáp','Ất','Bính','Đinh','Mậu','Kỷ','Canh','Tân','Nhâm','Quý'][(y+6)%10]} ${['Tý','Sửu','Dần','Mão','Thìn','Tỵ','Ngọ','Mùi','Thân','Dậu','Tuất','Hợi'][(y+8)%12]} ✿</i>`;
+
+// Chia ô như layout() trong src/main.rs: 2×1 bật Render thì ô giữ 16:9 và nằm giữa; 2 cửa sổ trong lưới 2×2 cũng nằm giữa.
+function layoutSlots(){const st=app.querySelector('.stage');if(!st||S.max!==null)return;const [c,r]=P[grid()],slots=[...st.querySelectorAll('.slot')];if(!slots.length)return;
+ const areaH=st.clientHeight-24,w=slots[0].offsetWidth,wide=c===2&&r===1&&S.res,duo=S.swap===null&&c===2&&r===2&&need()===2;if(!wide&&!duo)return;
+ let h=(areaH-12*(r-1))/r;if(wide)h=Math.min(h,Math.floor(w*9/16)+30);
+ for(const e of slots){e.style.height=h+'px';e.style.alignSelf='center';if(duo)e.style.gridRow='1 / -1'}}
+function decorate(){layoutSlots();const set=SETS[season()],bar=app.querySelector('.bar'),year=newYear();
+ // Lời chúc và ba hình giữa thanh trên.
+ if(bar){const e=[...bar.children].filter(n=>n.matches("button,input,.grp")).map(n=>[n.offsetLeft,n.offsetLeft+n.offsetWidth]).sort((a,b)=>a[0]-b[0]);let gap=[0,0];
+  for(let i=1;i<e.length;i++)if(e[i][0]-e[i-1][1]>gap[1]-gap[0])gap=[e[i-1][1],e[i][0]];
+  const room=gap[1]-gap[0],top=bar.offsetTop,h=bar.offsetHeight;
+  if(year&&room>=170){const d=document.createElement('div');d.className='greet'+(isDark()?'':' light');d.innerHTML=greet(year);d.style.cssText=`left:${gap[0]}px;width:${room}px;top:${top}px;height:${h}px;font-size:${Math.min(1,room/340)}em`;app.append(d)}
+  else if(set&&S.lights&&room>=150){let x=(gap[0]+gap[1])/2-set.head.reduce((a,i)=>a+i[1],0)/2-8;for(const [n,w0,m] of set.head){const w=Math.min(w0,(h-8)*SPR[n][0]/SPR[n][1]);put(app,n,w,x,top+(h-hOf(n,w))/2,m);x+=w+8}}}
+ if(!set||!S.lights)return;
+ const k0=app.getBoundingClientRect().width/2032;
+ for(const slot of app.querySelectorAll('.stage .slot')){const W=slot.offsetWidth,H=slot.offsetHeight,head=slot.querySelector('.head');
+  if(!head){const k=Math.min(W/1022,H/520),c=(v,x,y)=>v&&put(slot,v[0],v[1]*k,x,y,v[2]);
+   c(set.tl,0,0);c(set.tr,W-set.tr[1]*k,0);if(season()==='trungthu')put(slot,'den_sao',74*k,200*k,0);if(season()==='halloween')put(slot,'nhen',54*k,190*k,0);
+   for(const [items,right] of [[set.bl,0],[set.br,1]]){let at=14*k;for(const [n,w0,m] of items){const w=w0*k;put(slot,n,w,right?W-at-w:at,H-4*k-hOf(n,w),m);at+=w+4*k}}
+   continue}
+  // Ô có game: hình nhỏ ở hai góc dưới, ba hình nhỏ trên khoảng trống của thanh tên.
+  for(const [right,[n]] of [[0,set.bl[0]],[1,set.br[0]]]){const w=28*SPR[n][0]/SPR[n][1];put(slot,n,w,right?W-w-3:3,H-31)}
+  const span=head.querySelector('span'),range=document.createRange();range.selectNodeContents(span);
+  const left=span.offsetLeft+range.getBoundingClientRect().width/k0+10;let x=span.offsetLeft+span.offsetWidth-4;
+  for(const [n,w0,m] of [...set.head].reverse()){const w=Math.min(w0*.7,(head.offsetHeight-6)*SPR[n][0]/SPR[n][1]);x-=w;if(x<left)break;put(head,n,w,x,(head.offsetHeight-hOf(n,w))/2,m);x-=4}}
+ // Sidebar: mũ trên ảnh game, hộp quà dưới avatar, một hình cạnh tiêu đề.
+ const thumb=app.querySelector('.side .thumb');
+ if(thumb){const [n]=set.side[0],w=Math.min(32,32*SPR[n][0]/SPR[n][1]),card=thumb.parentElement,off=.3*hOf(n,w)*Math.SQRT1_2;
+  put(card,n,w,thumb.offsetLeft+thumb.offsetWidth*.86+off-w/2,thumb.offsetTop+thumb.offsetHeight*.14-off-hOf(n,w)/2,0,1);
+  const [g]=set.side[1];put(app.querySelector('.side'),g,set.side[1][1],130,22-hOf(g,set.side[1][1])/2)}
+ for(const av of app.querySelectorAll('.side .list .av')){const card=av.parentElement,[n]=set.side[1],room=card.offsetHeight-av.offsetTop-av.offsetHeight-4;let w=av.offsetWidth*.6;w=Math.min(w,room*SPR[n][0]/SPR[n][1]);put(card,n,w,av.offsetLeft+(av.offsetWidth-w)/2,av.offsetTop+av.offsetHeight+(room-hOf(n,w))/2+2)}
+ const log=app.querySelector('.log');
+ if(log){let x=log.offsetWidth-16;for(const [n,w,m] of set.log){put(log,n,w,x-w,log.offsetHeight-4-hOf(n,w),m);x-=w+4}}
+ for(const r of gaps()){const w=r.r-r.l,h=r.b-r.t;if(w<130||h<90)continue;const k=Math.min(1.25,Math.max(.55,h/260)),count=Math.max(1,Math.round(w/210)),step=w/count;
+  for(let i=0;i<count;i++){const mid=r.l+step*i+step/2;let [n,wd]=set.hang[i%set.hang.length],pw=wd*k,ph=hOf(n,pw);const drop=h*[.1,.24,.16][i%3];
+   if(drop+ph<h/2+ph/2){const line=document.createElement('u');line.className='thread';line.style.cssText=`left:${mid}px;top:${r.t}px;height:${drop+2}px`;app.append(line);put(app,n,pw,mid-pw/2,r.t+drop)}
+   [n,wd]=set.stand[i%set.stand.length];pw=wd*k;ph=hOf(n,pw);if(ph<h/2)put(app,n,pw,Math.min(mid+step/5-pw/2,r.r-pw),r.b-ph-3)}}}
+// Khoảng trống của lưới: trên, dưới và hai bên mỗi hàng ô.
+function gaps(){const st=app.querySelector('.stage');if(!st)return[];const s=[...st.querySelectorAll('.slot')].map(e=>({l:e.offsetLeft,t:e.offsetTop,r:e.offsetLeft+e.offsetWidth,b:e.offsetTop+e.offsetHeight}));
+ if(!s.length)return[];const g={l:st.offsetLeft+12,t:st.offsetTop+18,r:st.offsetLeft+st.offsetWidth-12,b:st.offsetTop+st.offsetHeight-4};
+ const free=[{...g,b:Math.min(...s.map(e=>e.t))},{...g,t:Math.max(...s.map(e=>e.b))}];
+ for(const y of new Set(s.map(e=>e.t))){const row=s.filter(e=>e.t===y),b=Math.max(...row.map(e=>e.b));free.push({l:g.l,r:Math.min(...row.map(e=>e.l)),t:y,b},{l:Math.max(...row.map(e=>e.r)),r:g.r,t:y,b})}
+ return free}
+
+// Tuyết đọng (src/snowcap.rs).
+const rnd=(i,seed)=>{let v=(Math.imul(i,2654435761|0)^Math.imul(seed+1,2246822519|0))>>>0;v=(v^v>>>15)>>>0;v=Math.imul(v,3266489917|0)>>>0;v=(v^v>>>13)>>>0;return (v>>>8)/16777216};
+const noise=(x,s)=>{const i=Math.floor(x);let t=x-i;t=t*t*(3-2*t);return rnd(i,s)*(1-t)+rnd(i+1,s)*t};
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const bitmap=(w,h,px)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),d=g.createImageData(w,h);for(let y=0,o=0;y<h;y++)for(let x=0;x<w;x++,o+=4){const p=px(x+.5,y+.5,x,y);if(p){d.data[o]=p[0];d.data[o+1]=p[1];d.data[o+2]=p[2];d.data[o+3]=p[3]*255}}g.putImageData(d,0,0);return c};
+const snowCache={};
+function snowCap(w,unit,seed,dark){w=Math.max(1,Math.round(w)||1);const key=[w,unit,seed,dark];if(snowCache[key])return snowCache[key];const h=Math.ceil(17*unit),tint=dark?[178,204,232]:[140,176,216],cols=[];
+ for(let x=0;x<w;x++){const u=x/unit;let depth=3+4.5*noise(u/38,seed)+2*noise(u/13,seed+7)+.6*noise(u/4,seed+13);const cell=Math.floor(u/46);
+  for(let c=cell-1;c<=cell+1;c++)if(rnd(c,seed+21)<.65){const d=(u-(c+.2+.6*rnd(c,seed+22))*46)/(4+5*rnd(c,seed+23));if(Math.abs(d)<1)depth+=(2+5*rnd(c,seed+24))*Math.pow(1-d*d,.8)}
+  const end=clamp(Math.min(x,w-1-x)/unit/22);cols[x]=[noise(u/9,seed+31)*1.3*unit*end+(1-end)*1.5*unit,Math.min(depth*Math.sqrt(end)*unit,h-1)]}
+ return snowCache[key]=bitmap(w,h,(cx,py,x,y)=>{const [top,bot]=cols[x],a=clamp(py-top+.5)*clamp((bot-py)/(1.4*unit)+.5);if(a<=0)return;const sh=Math.pow(clamp((py-top)/Math.max(bot-top,1)),1.8),gr=(rnd(y*8191+x,seed+41)-.5)*10;return [...tint.map(t=>clamp(255+(t-255)*sh+gr,0,255)),a]})}
+
+// Hạt rơi, bay (các hàm *_pixel trong src/snow.rs). x, y từ -1 đến 1.
+const rot=(x,y,t)=>[x*Math.cos(t)+y*Math.sin(t),y*Math.cos(t)-x*Math.sin(t)],mod=(a,b)=>(a%b+b)%b;
+const PX={
+ chung(x,y,t,m){const [u,v]=rot(x,y,t),e=Math.max(Math.abs(u),Math.abs(v)),tie=Math.abs(Math.abs(u)-.24)<.07||Math.abs(Math.abs(v)-.24)<.07;return [...(tie?[245,222,140]:e>.6||mod((u+v)*4,1)<.18?[40,115,45]:[75,165,60]),clamp((.72-e)*m+.5)]},
+ lixi(x,y,t,m){const [u,v]=rot(x,y,t),f=-.32-u*u*.9;return [...(Math.hypot(u,v-f)<.2||Math.abs(v-f)<.07?[255,205,70]:v<f?[175,20,30]:[225,35,40]),clamp(Math.min(.56-Math.abs(u),.82-Math.abs(v))*m+.5)]},
+ bubble(x,y,dark,m){const far=Math.hypot(x,y),inside=clamp((1-far)*m);if(Math.hypot(x+.32,y+.36)<.2)return [255,255,255,.95*inside];return [...(dark?[140,215,255]:[30,135,205]),(clamp(far**3)*.8+.08)*inside]},
+ leaf(x,y,t,m,c){const [u,v]=rot(x,y,t+.6),notch=.65+.35*mod((u+Math.abs(v))*3.5,1),a=clamp((.42*Math.max(0,1-u*u)*notch-Math.abs(v))*m+.5);return [...(Math.abs(v)<.06?[190,220,100]:c),a]},
+ shell(x,y,t,m){const [u,v]=rot(x,y,t*.5),far=Math.hypot(u,.65-v),an=Math.atan2(u,.65-v),edge=1.25+.1*Math.abs(Math.cos(an*9)),fan=clamp(Math.min(edge-far,(1.15-Math.abs(an))*far)*m+.5),hinge=clamp(Math.min(.32-Math.abs(u),.14-Math.abs(v-.65))*m+.5);return [...(Math.abs(Math.sin(an*4.5))<.22&&far>.3?[225,120,95]:[255,180,145]),Math.max(fan,hinge)]},
+ lantern(x,y,m){const half=.68-.22*Math.max(0,y+.3)-.5*Math.max(0,-y-.45),a=clamp(Math.min(half-Math.abs(x),.88-Math.abs(y))*m+.5);return [...(y>.62?[255,225,100]:[245,80+50*(y+.9),35]),a]},
+ cake(x,y,m){const far=Math.hypot(x,y),an=Math.atan2(y,x),a=clamp((.86+.1*Math.abs(Math.cos(an*5))-far)*m+.5);return [...(Math.abs(far-.6)<.08||far<.4&&Math.abs(Math.cos(an*2))>.9?[150,80,20]:[222,145,45]),a]},
+ pumpkin(x,y,m){const body=(1-Math.hypot(x/.95,(y-.12)/.75))*.7,stem=Math.min(.13-Math.abs(x),.25-Math.abs(y+.68)),a=clamp(Math.max(body,stem)*m+.5),face=Math.abs(Math.abs(x)-.35)<.14-(y-.02)&&y>-.14&&y<.02||Math.abs(x)<.5&&Math.abs(y-.45+x*x*.7)<.09;return [...(body<=0?[80,150,60]:face?[60,20,0]:Math.abs(Math.abs(x)-.5)<.05?[210,95,10]:[255,135,25]),a]},
+ bat(x,y,m){const u=Math.abs(x),top=-.35+.25*Math.abs(Math.sin(u*3))*u,bot=.05+.3*Math.abs(Math.sin(u*7.5))*(1-u*.5),wing=Math.min(y-top,bot-y,.98-u),head=.24-Math.hypot(x,y+.12),ear=Math.min(.08-Math.abs(u-.13),y+.5,-.2-y);return [155,105,215,clamp(Math.max(wing,head,ear)*m+.5)]},
+ petal(x,y,flower,mai,an,dark){const c=mai?(dark?[255,208,40]:[235,170,0]):(dark?[255,140,175]:[230,85,135]);
+  if(flower){const far=Math.hypot(x,y);if(far<.24)return mai?[215,90,0,1]:[255,215,90,1];const edge=.56+.42*Math.sqrt(Math.abs(Math.cos((Math.atan2(y,x)+an)*2.5))),pale=clamp(1-far)*.35;return [...c.map(v=>v+(255-v)*pale),clamp((edge-far)*8)]}
+  const [u,v]=rot(x,y,an);return [...c,clamp((1-Math.hypot(u,v*1.7))*8)*.9]},
+ snow(x,y,crystal,dark,size){const c=dark?[255,255,255]:[125,165,210];if(!crystal)return [...c,clamp(1-Math.hypot(x,y),0,.5)*1.7];const m=size/2;let near=1e9;for(let k=0;k<6;k++){const dx=(m-1)*Math.cos(k*Math.PI/3),dy=(m-1)*Math.sin(k*Math.PI/3),px=x*m,py=y*m,t=clamp((px*dx+py*dy)/(dx*dx+dy*dy||1));near=Math.min(near,Math.hypot(px-dx*t,py-dy*t))}return [...c,clamp(size/14+.5-near)*.8]}};
+function flake(season,i,dark){const R=Math.random(),q=Math.random(),m9=i%9;let size=i%5?3+4*R:11+4*R,f;
+ if(season==='trungthu'||season==='halloween'){const au=season==='trungthu',t=(q-.5)*1.6;size=(m9===1?(au?15:26):m9===4?17:!m9&&au?22:au?11:10)+4*R;
+  f=!m9&&au?(x,y,m)=>PX.lantern(x,y,m):m9===4?(x,y,m)=>au?PX.cake(x,y,m):PX.pumpkin(x,y,m):m9===1?(x,y,m)=>au?PX.leaf(x,y,t,m,[235,180,40]):PX.bat(x,y,m):au?(x,y)=>{const d=Math.hypot(x,y);return [255,230,90,d<.35?1:Math.max(0,1-d)*.9]}:(x,y,m)=>PX.leaf(x,y,t,m,[185,105,45])}
+ else if(season==='he'){const t=(q-.5)*1.2,b=m9!==1&&m9!==4;size=(m9===1?18:m9===4?15:6)+(b?9:4)*R;f=m9===1?(x,y,m)=>PX.leaf(x,y,t,m,[45,165,80]):m9===4?(x,y,m)=>PX.shell(x,y,t,m):(x,y,m)=>PX.bubble(x,y,dark,m)}
+ else if(season==='tet'){const t=(q-.5)*.9;if(m9===7){size=21+5*R;f=(x,y,m)=>PX.chung(x,y,t,m)}else if(m9===4){size=20+5*R;f=(x,y,m)=>PX.lixi(x,y,t,m)}else{const fl=i%4===0,mai=fl?i%8===0:i%2===1;size=fl?12+4*R:6+3*R;f=(x,y)=>PX.petal(x,y,fl,mai,q*TAU,dark)}}
+ else f=(x,y)=>PX.snow(x,y,i%5===0,dark,Math.floor(size));
+ size=Math.floor(size);const m=size/2;return {i,size,alpha:1,img:bitmap(size,size,(x,y)=>f((x-m)/m,(y-m)/m,m))}}
+function move(p,season,W,H,tick){const step=tick*.04,i=p.i,b=i%9!==1&&i%9!==4,reset=()=>{p.y=H;p.x=Math.random()*W};
+ if(season==='he'&&b){p.y-=.4+p.size/14;p.x+=Math.sin(step+i)*.4;if(p.y<-p.size)reset()}
+ else if(season==='trungthu'&&i%9===0){p.y-=.7;p.x+=Math.sin(step*.5+i)*.4;if(p.y<-p.size)reset()}
+ else if(season==='trungthu'&&b){const a=step+i*1.7;p.x=mod(p.x+Math.sin(a)*.8,W);p.y=mod(p.y+Math.cos(a*.7)*.6,H);p.alpha=(150+105*Math.sin(a*2))/255}
+ else if(season==='halloween'&&i%9===1){p.x+=2;p.y+=Math.sin(step*3+i)*1.2;if(p.x>W){p.x=-p.size;p.y=Math.random()*H*.7}}
+ else{p.y+=.6+p.size/9;p.x+=Math.sin(step+i)*.5;if(p.y>H){p.y=-p.size;p.x=Math.random()*W}}}
+function particles(store,n,W,H,dark){const key=season()+dark+n;if(store.key!==key){store.key=key;store.list=Array.from({length:n},(_,i)=>({...flake(season(),i,dark),x:Math.random()*W,y:Math.random()*H}))}return store.list}
+function fireworks(g,tick,W,H){const r=n=>{const v=Math.sin(n*127.1)*43758.5453;return v-Math.floor(v)};
+ ['#ffc828','#ff4646','#3cc878'].forEach((color,bu)=>{const time=tick+bu*50,age=time%150;if(age>=36)return;const seed=Math.floor(time/150)*3+bu+1,t=age/36,spread=(1-(1-t)**2)*90,cx=W*(.1+.8*r(seed)),cy=H*(.15+.45*r(seed+.5));g.fillStyle=color;g.globalAlpha=1-t*t;
+  for(let k=0;k<16;k++){const a=k/16*TAU,d=k%2?spread*.6:spread;g.beginPath();g.arc(cx+Math.cos(a)*d,cy+Math.sin(a)*d+t*t*30,3.5,0,TAU);g.fill()}});g.globalAlpha=1}
+// Dây treo dưới thanh trên: đèn Noel, đèn lồng, dây cờ, đèn ông sao, bí ngô.
+function garland(g,season,top,W,tick,bg,line){const box=(x,y,w,h,r,c)=>{g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,Math.min(r/2,w/2,h/2));g.fill()};
+ const step={noel:36,tet:48,he:24,trungthu:52,halloween:52}[season];g.lineWidth=1;g.strokeStyle=line;g.globalAlpha=1;
+ for(let i=0,x=0;x<W;i++,x+=step){const mid=x+step/2,b=(i+Math.floor(tick/15))%2,dim=(c,p)=>`color-mix(in srgb,${bg} ${p}%,${c})`;
+  g.beginPath();if(season==='noel'||season==='tet'){g.moveTo(x,top);g.lineTo(mid,top+(season==='tet'?2:3));g.lineTo(x+step,top)}else{g.moveTo(x,top+1);g.lineTo(x+step,top+1)}g.stroke();
+  if(season==='noel'){const c=['#ff5a5f','#ffd166','#4cc38a','#5aa9ff'][i%4];box(mid-3,top+3,6,8,6,b?c:dim(c,45))}
+  else if(season==='tet'){box(mid-6,top+3,12,10,10,b?'#e0262a':dim('#e0262a',25));for(const r of [[-3,2,6,2],[-3,12,6,2],[-1,14,2,2]])box(mid+r[0],top+r[1],r[2],r[3],0,'#ffc42e')}
+  else if(season==='he'){g.fillStyle=['#ff6b6b','#ffd53d','#30c0e0','#50c870'][i%4];g.beginPath();g.moveTo(x+3,top+1);g.lineTo(x+step-2,top+1);g.lineTo(mid,top+15);g.fill()}
+  else if(season==='trungthu'){const c=i%2?'#ffcc30':'#e83030';g.fillStyle=b?c:dim(c,30);g.beginPath();for(let k=0;k<10;k++){const a=k*TAU/10,d=k%2?3.2:7.5;g.lineTo(mid+Math.sin(a)*d,top+8.5-Math.cos(a)*d)}g.fill()}
+  else{box(mid-1,top+1,2,4,0,'#50963c');box(mid-7,top+4,14,11,10,b?'#ff861e':dim('#ff861e',30));for(const r of [[-4,7,2,2],[2,7,2,2],[-3,11,6,1.5]])box(mid+r[0],top+r[1],r[2],r[3],0,'#3c1400')}}}
+function moon(g,x,y){const m=85;moon.img||=bitmap(170,170,(px,py)=>{const u=(px-m)/m,v=(py-m)/m,far=Math.hypot(u,v);if(far>.64){const gl=clamp((1-far)/.38);return [255,215,110,gl*gl*.5]}const d=[[-.2,-.18,.17],[.17,.08,.12],[-.08,.27,.09],[.26,-.27,.07]].some(([a,b,r])=>Math.hypot(u-a,v-b)<r);return [...(d?[240,200,105]:[255,232,150]),1]});g.drawImage(moon.img,x,y)}
+
+const fx=Object.assign(document.createElement('canvas'),{width:2032,height:1270}),pf=document.createElement('canvas');
+fx.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:3';pf.className='ph-fx';
+const win={},mob={};let tick=0;
+const rect=e=>[e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight];
+function drawWin(){const g=fx.getContext('2d'),st=app.querySelector('.stage'),m=season();g.clearRect(0,0,2032,1270);if(!st||!m)return;
+ const c=colors(),dark=isDark(),top=st.offsetTop,W=st.offsetWidth,slots=[...st.querySelectorAll('.slot')];
+ // Trăng rằm là phong cảnh nền: không vẽ đè lên ô.
+ if(m==='trungthu'&&S.snow){g.save();g.beginPath();g.rect(0,0,2032,1270);for(const s of slots)g.rect(...rect(s));g.clip('evenodd');moon(g,20,top+14);g.restore()}
+ if(S.lights){garland(g,m,top,W,tick,c.hub,c.phu);
+  if(m==='noel'){slots.forEach((s,i)=>{const [x,y,w]=rect(s);g.drawImage(snowCap(w,s.querySelector('.head')?.75:1.5,i%8,dark),x,y)});
+   const log=app.querySelector('.log');if(log)g.drawImage(snowCap(log.offsetWidth+60,1.25,3,dark),log.offsetLeft-30,log.offsetTop);
+   for(const r of gaps())if(r.r-r.l>=130&&r.b-r.t>=90)g.drawImage(snowCap(r.r-r.l,.8,5,dark),r.l,r.b-7)}}
  if(!S.snow)return;
- // Chừa các ô game: hiệu ứng không vẽ đè lên.
- g.save();g.beginPath();g.rect(0,0,2032,1270);for(const e of st.querySelectorAll('.slot'))g.rect(e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight);g.clip('evenodd');
- g.globalAlpha=tet?1:.8;g.fillStyle=g.strokeStyle=matchMedia('(prefers-color-scheme: light)').matches&&S.theme==='system'||S.theme==='light'?'#7da5d2':'#fff';g.lineWidth=1.5;
- for(const [i,f] of flakes.entries()){f.y+=tet?.6+f.size/9:.6+f.r*2/9;f.x+=Math.sin(tick*.04+i)*.5;if(f.y>H){f.y=0;f.x=R()*2032}
-  if(tet)tetPiece(g,f);else if(f.star){g.beginPath();for(let k=0;k<6;k++){g.moveTo(f.x,f.y);g.lineTo(f.x+f.r*Math.cos(k*Math.PI/3),f.y+f.r*Math.sin(k*Math.PI/3))}g.stroke()}else oval(g,f.x,f.y,f.r,f.r)}
- if(tet)fireworks(g,tick,w,H);
- g.restore();
-},40);
-function pickSeason(v){preview=v;S.theme=TH[v]?v:'nord';if(v){S.snow=1;S.lights=1}
+ g.save();g.beginPath();g.rect(0,0,2032,1270);for(const e of st.querySelectorAll('.slot .game strong'))g.rect(...rect(e.closest('.slot')));g.clip('evenodd');
+ for(const p of particles(win,m==='trungthu'?72:45,2032,1270,dark)){move(p,m,2032,1270,tick);g.globalAlpha=p.alpha;g.drawImage(p.img,p.x,p.y)}
+ g.globalAlpha=1;if(m==='tet')fireworks(g,tick,W,1270);g.restore()}
+function drawPhone(){const screen=pf.parentElement;if(!screen||!screen.offsetWidth)return;const W=screen.clientWidth,H=screen.clientHeight;if(pf.width!==W||pf.height!==H){pf.width=W;pf.height=H}
+ const g=pf.getContext('2d'),m=season();g.clearRect(0,0,W,H);if(!m)return;const head=screen.querySelector('.ph-head'),top=head.offsetTop+head.offsetHeight;
+ if(S.lights)garland(g,m,top,W,tick,colors().hub,colors().phu);
+ if(!S.snow)return;const body=screen.querySelector('.ph-body');if(m==='trungthu'&&body.scrollTop<60)moon(g,6,top+10-body.scrollTop);
+ for(const p of particles(mob,30,W,H,isDark())){move(p,m,W,H,tick);g.globalAlpha=p.alpha*.85;g.drawImage(p.img,p.x,p.y)}g.globalAlpha=1}
+setInterval(()=>{tick++;drawWin();drawPhone()},40);
+
+// Hình trang trí trong app điện thoại (android/.../Decor.java).
+function decoratePhone(){const set=SETS[season()],head=ph.querySelector('.ph-head'),year=newYear();
+ if(year){const d=document.createElement('div');d.className='greet'+(isDark()?'':' light');d.innerHTML=greet(year);head.append(d)}
+ if(!set||!S.lights)return;
+ if(!year){let x=head.offsetWidth-12;for(const [n,w0,m] of [...set.head].reverse()){const w=Math.min(w0,44*SPR[n][0]/SPR[n][1]);x-=w;put(head,n,w,x,(56-hOf(n,w))/2,m);x-=8}}
+ const k=.45;
+ for(const card of ph.querySelectorAll('[data-card]')){const W=card.offsetWidth,H=card.offsetHeight,row=(items,right,bottom,s)=>{for(const [n,w0,m] of items){const w=w0*s;right-=w;put(card,n,w,right,bottom-hOf(n,w),m);right-=3}};
+  if(card.dataset.card==='account'){if(set.tl)put(card,set.tl[0],set.tl[1]*k,0,0,set.tl[2]);put(card,set.tr[0],set.tr[1]*k,W-set.tr[1]*k,0,set.tr[2]);
+   let at=6;for(const [n,w0,m] of set.bl){const w=w0*k;put(card,n,w,at,H-2-hOf(n,w),m);at+=w+3}row(set.br,W-6,H-2,k)}
+  else row(set.side,W-8,H-4,1);
+  if(season()==='noel'){const c=snowCap(W-12,1,3,isDark()),i=new Image();i.src=c.toDataURL();i.className='dc';i.style.cssText='left:6px;top:0';card.append(i)}}
+ const foot=ph.querySelector('.ph-foot');
+ if(foot){let right=foot.offsetWidth,x=0;for(const [n,w0,m] of set.log){const w=w0*.8;right-=w;put(foot,n,w,right,78-hOf(n,w),m);right-=4}
+  for(const [n,w0] of set.stand.slice(0,3)){const w=w0*.6;if(x+w>right-12)break;put(foot,n,w,x,78-hOf(n,w));x+=w+6}}}
+function pickSeason(v){preview=v;S.theme='system';S.snow=S.lights=1;S.pop=null;PH.pick=false;
  document.querySelectorAll('[data-mua]').forEach(n=>n.setAttribute('aria-pressed',n.dataset.mua===v));logos();draw()}
 document.querySelectorAll('[data-mua]').forEach(n=>n.onclick=()=>pickSeason(n.dataset.mua));
 function place(el){const r=app.getBoundingClientRect(),k=r.width/2032,e=el.getBoundingClientRect();return{l:(e.left-r.left)/k,r:(e.right-r.left)/k,t:(e.top-r.top)/k,b:(e.bottom-r.top)/k}}
@@ -958,6 +1159,41 @@ const fit=()=>{const k=Math.min(1280,vp.parentElement.clientWidth)/2032;app.styl
 addEventListener('resize',fit);
 ['Hub khởi động','Nhúng cửa sổ Roblox vào Slot 01','Nhúng cửa sổ Roblox vào Slot 02','Nhúng cửa sổ Roblox vào Slot 03'].forEach(t=>say(t));say(S.status='Sẵn sàng · cứ mở Roblox, cửa sổ sẽ tự vào đúng ô của hub');draw();fit();
 
+// App Android: cùng tài khoản, chủ đề và công tắc với demo Windows.
+const ph=document.getElementById('phone'),PH={paired:true,notify:true,msg:''};
+const pb=(cmd,label,c='')=>`<button type="button" data-p="${cmd}" class="${c}">${label}</button>`;
+const ps=(cmd,label,on)=>`<div class="ph-card ph-row"><span>${label}</span><button type="button" data-p="${cmd}" class="sw ${on?'on':''}" role="switch" aria-checked="${!!on}" aria-label="${label}"><i></i></button></div>`;
+function phone(){
+ PAL[effective()].split(' ').forEach((c,i)=>ph.style.setProperty('--'+KEYS[i],'#'+c));
+ const mua=season(),old=ph.querySelector('.ph-body')?.scrollTop;
+ let body;
+ if(!PH.paired)body=`<div class="ph-muted">Trên máy tính: Cài đặt → Bảo mật → bật Điện thoại Android, rồi nhập mã hub và PIN vào đây.</div><input placeholder="Mã hub (XXXX-XXXX-XXXX-XXXX)"><input type="password" placeholder="Mã PIN của hub"><input placeholder="Địa chỉ máy (chỉ cần khi dùng Tailscale)">${pb('pair','Ghép đôi','ac')}`;
+ else body=`<div style="color:var(--gr)">● Đã kết nối · cập nhật 1 giây trước</div>
+ <div class="ph-card" data-card="device"><div class="ph-row"><span><span class="ph-muted">THIẾT BỊ ĐANG GHÉP</span><br><b>Điện thoại Android</b></span><span style="color:var(--gr)">● ONLINE</span></div><div class="ph-muted">Phiên ghép đôi đang hoạt động.</div></div>
+ ${accs.map(a=>{const on=a.slot!==null||a.out;return `<div class="ph-card" data-card="account"><div style="font-size:17px">${mask(a.name)}${a.slot!==null?` · Ô ${a.slot+1}`:''}</div><div style="color:var(--${on?'gr':'phu'})">${on?'Brookhaven RP':'Chưa mở'}</div>${on?`<div class="ph-muted">${mins(a)} · ${use(a.id-1)}</div>`:''}<div class="ph-row" style="margin-top:6px">${on?pb('close:'+a.id,'Tắt Roblox'):pb('open:'+a.id,'Mở','ac')}${pb('del:'+a.id,'Xóa')}</div></div>`}).join('')}
+ <div class="ph-row">${pb('closeall','Tắt tất cả Roblox','danger')}</div><b style="font-size:17px">Công tắc</b>
+ ${ps('t:hover','Hover nhận phím',S.hover)}${ps('t:sound','Âm theo ô',S.sound)}${ps('t:anon','Ẩn danh',S.anon)}
+ ${mua?ps('t:snow',sname(0),S.snow)+ps('t:lights',sname(1),S.lights):''}
+ <div class="ph-row">${pb('theme',`Chủ đề: ${TH[S.theme]||TH.system} ▾`)}</div>${PH.pick?`<div class="ph-card ph-list">${themeList().map(k=>pb('th:'+k,(S.theme===k?'● ':'○ ')+TH[k])).join('')}</div>`:''}
+ ${ps('notify','Báo cả khi đã đóng app (tốn pin hơn)',PH.notify)}<div class="ph-row">${pb('devices','Quản lý điện thoại đã ghép')}</div><div class="ph-row">${pb('unpair','Bỏ ghép')}</div>`;
+ if(PH.paired&&mua==='trungthu'&&S.snow)body='<div style="height:150px"></div>'+body;
+ ph.innerHTML=`<div class="ph-status"><span>9:41</span><span>▮▮▮ 🔋</span></div><div class="ph-head"><b>Roblox Hub</b></div><div class="ph-body">${PH.msg?`<div class="ph-card" role="status">${esc(PH.msg)}</div>`:''}${body}${mua&&S.lights?'<div class="ph-foot"></div>':''}</div>`;
+ ph.append(pf);decoratePhone();
+ if(old)ph.querySelector('.ph-body').scrollTop=old}
+ph.onclick=e=>{const t=e.target.closest('[data-p]');if(!t)return;const [a,v]=t.dataset.p.split(':'),u=accs.find(z=>z.id===+v);PH.msg='';
+ if(a==='open')open(u);
+ else if(a==='close'){u.slot=null;u.out=false;S.max=null;say('Điện thoại đã đóng 1 cửa sổ Roblox')}
+ else if(a==='closeall'){if(!confirm('Tắt mọi Roblox trên máy tính? Game chưa lưu sẽ mất.'))return;every().forEach(z=>{z.slot=null;z.out=false});ext=[];S.max=null}
+ else if(a==='del'){if(!confirm('Xóa tài khoản khỏi hub? (bản demo)'))return;accs=accs.filter(z=>z!==u)}
+ else if(a==='t')S[v]^=1;
+ else if(a==='theme')PH.pick=!PH.pick;
+ else if(a==='th'){S.theme=v;PH.pick=false}
+ else if(a==='notify')PH.notify=!PH.notify;
+ else if(a==='devices')PH.msg='Bản thật yêu cầu PIN quản trị để xem và thu hồi điện thoại đã ghép.';
+ else if(a==='unpair')PH.paired=false;
+ else if(a==='pair')PH.paired=true;
+ draw()};
+
 // Đổi logo theo lịch: ngay khi mở trang, sau khi đọc lich.txt, rồi mỗi phút một lần.
 logos();setInterval(logos,60000);
 (async()=>{for(const url of ['./assets/lich.txt',`https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/assets/lich.txt`]){
@@ -966,7 +1202,7 @@ logos();setInterval(logos,60000);
 // 5. Nhãn, menu, cài đặt: cùng file ui/ui.json mà hub nhúng lúc build.
 (async()=>{for(const url of ['./ui/ui.json',`https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/ui/ui.json`]){
  try{const r=await fetch(url,{cache:'no-cache'});if(!r.ok)continue;U=await r.json();draw();return}catch(e){}}
- app.textContent='Không tải được ui/ui.json';})();
+})();
 
 // 4. Chủ đề đọc thẳng từ thư mục theme/ trên GitHub: thêm file rồi push là demo tự có.
 // Lỗi mạng hoặc hết lượt API thì giữ các chủ đề có sẵn ở trên.
@@ -990,6 +1226,13 @@ btn.onclick=()=>{if(!list.hidden)return show(false);list.replaceChildren(...[...
 document.addEventListener('click',e=>{if(!e.target.closest('.dd'))show(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')show(false)});
 new MutationObserver(label).observe(sel,{childList:true});label()})();
+// Chọn demo Windows hay điện thoại.
+function showDemo(kind){const phoneOn=kind==='phone';document.getElementById('phoneDemo').hidden=!phoneOn;vp.hidden=phoneOn;document.getElementById('winHint').hidden=phoneOn;
+ document.querySelectorAll('[data-demo]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.demo===kind));if(!phoneOn)fit();draw()}
+document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>showDemo(b.dataset.demo));
+document.querySelectorAll('a[href="#mobile"],a[href="#preview"]').forEach(a=>a.addEventListener('click',()=>showDemo(a.hash==='#mobile'?'phone':'win')));
+// Dữ liệu nhúng sẵn: mở file trực tiếp vẫn chạy.
+U=U||UI_EMBED;logos();draw();
 </script>
 </body>
 </html>

@@ -27,16 +27,21 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.util.Calendar;
 import java.util.Scanner;
 
 public class MainActivity extends Activity {
-    // Màu mặc định (chủ đề Noel), được thay bằng màu của hub khi đã kết nối.
+    // Được thay ngay trong theme(): màu của hub khi đã kết nối, chưa có thì theo mùa hoặc sáng/tối của máy.
     private int bg = 0xFF0F1A16, card = 0xFF1B2F26, textColor = 0xFFF6F1E4, muted = 0xFFA9BCAE,
             accent = 0xFFD6333F, onAccent = 0xFFFFFFFF, buttonColor = 0xFF2A4537,
             good = 0xFF4CC38A, bad = 0xFFFF6B6B;
     private ScrollView scroll;
-    private WinterView winter;
+    private SeasonView backdrop, effects;
+    private HeaderView header;
+    private View sky;
+    private Decor.Footer footer;
+    private String season = "";
+    /** Đủ để lời chúc hai dòng, giống thanh trên 56 px của hub. */
+    private static final int BAR_DP = 56;
 
     private final Handler handler = new Handler();
     private LinearLayout root;
@@ -58,13 +63,24 @@ public class MainActivity extends Activity {
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         root = column();
-        root.setPadding(dp(16), dp(16), dp(16), dp(16));
+        // Chừa chỗ cho dây treo dưới thanh trên.
+        root.setPadding(dp(16), dp(22), dp(16), dp(16));
         scroll.addView(root);
-        winter = new WinterView(this);
+        backdrop = new SeasonView(this, true);
+        effects = new SeasonView(this, false);
+        header = new HeaderView(this);
+        sky = new View(this);
+        footer = new Decor.Footer(this);
+        FrameLayout body = new FrameLayout(this);
+        body.addView(scroll);
+        LinearLayout page = column();
+        page.addView(header, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(BAR_DP)));
+        page.addView(body, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         FrameLayout frame = new FrameLayout(this);
         frame.setFitsSystemWindows(true);
-        frame.addView(scroll);
-        frame.addView(winter);
+        frame.addView(backdrop);
+        frame.addView(page);
+        frame.addView(effects);
         setContentView(frame);
         show();
     }
@@ -133,25 +149,92 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    private boolean theme() {
-        boolean changed = false;
-        try {
-            JSONObject c = new JSONObject(Monitor.prefs(this).getString("colors", "{}"));
-            int[] now = {pick(c, "bg", bg), pick(c, "card", card), pick(c, "text", textColor), pick(c, "muted", muted),
-                    pick(c, "accent", accent), pick(c, "on_accent", onAccent), pick(c, "button", buttonColor),
-                    pick(c, "good", good), pick(c, "bad", bad)};
-            changed = now[0] != bg || now[1] != card || now[2] != textColor || now[4] != accent;
-            bg = now[0]; card = now[1]; textColor = now[2]; muted = now[3]; accent = now[4];
-            onAccent = now[5]; buttonColor = now[6]; good = now[7]; bad = now[8];
-        } catch (JSONException ignored) {
+    /** Màu đọc từ res/raw/theme_*.theme (chép từ thư mục theme/ của hub). */
+    private JSONObject builtIn(String name) {
+        String[][] keys = {{"nen_hub", "bg"}, {"nen_the", "card"}, {"chu", "text"}, {"chu_phu", "muted"},
+                {"mau_nhan", "accent"}, {"chu_tren_nhan", "on_accent"}, {"nut_dam", "button"}, {"xanh", "good"}, {"do", "bad"}};
+        JSONObject colors = new JSONObject();
+        int file = getResources().getIdentifier("theme_" + name, "raw", getPackageName());
+        if (file == 0) return colors;
+        try (Scanner lines = new Scanner(getResources().openRawResource(file), "UTF-8")) {
+            while (lines.hasNextLine()) {
+                String[] pair = lines.nextLine().trim().split("=", 2);
+                if (pair.length != 2) continue;
+                for (String[] key : keys) {
+                    if (key[0].equals(pair[0].trim()) && pair[1].trim().startsWith("#")) {
+                        try {
+                            colors.put(key[1], Integer.parseInt(pair[1].trim().substring(1), 16));
+                        } catch (JSONException | NumberFormatException ignored) {
+                        }
+                    }
+                }
+            }
         }
-        scroll.setBackgroundColor(bg);
-        getWindow().setStatusBarColor(bg);
+        return colors;
+    }
+
+    /** Màu cần dùng: của hub, trừ khi đó là màu mùa đã hết hạn theo lịch. */
+    private JSONObject palette() {
+        android.content.SharedPreferences p = Monitor.prefs(this);
+        String name = p.getString("theme", "system");
+        String saved = p.getString("colors", "");
+        // "Theo hệ thống" đổi màu theo mùa, nên màu lưu từ mùa trước không còn đúng.
+        boolean stale = Season.locked(name, season)
+                || (name.equalsIgnoreCase("system") && !season.equals(p.getString("colors_season", season)));
+        if (!saved.isEmpty() && !stale) {
+            try {
+                return new JSONObject(saved);
+            } catch (JSONException ignored) {
+            }
+        }
+        if (!season.isEmpty()) return builtIn(season);
+        int mode = getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        return builtIn(mode == android.content.res.Configuration.UI_MODE_NIGHT_YES ? "dark" : "light");
+    }
+
+    private boolean theme() {
+        JSONObject c = palette();
+        int[] now = {pick(c, "bg", bg), pick(c, "card", card), pick(c, "text", textColor), pick(c, "muted", muted),
+                pick(c, "accent", accent), pick(c, "on_accent", onAccent), pick(c, "button", buttonColor),
+                pick(c, "good", good), pick(c, "bad", bad)};
+        boolean changed = now[0] != bg || now[1] != card || now[2] != textColor || now[4] != accent;
+        bg = now[0]; card = now[1]; textColor = now[2]; muted = now[3]; accent = now[4];
+        onAccent = now[5]; buttonColor = now[6]; good = now[7]; bad = now[8];
+        getWindow().setStatusBarColor(card);
         // Nền sáng thì chữ trên thanh trạng thái phải tối.
-        boolean light = ((bg >> 16 & 255) * 3 + (bg >> 8 & 255) * 6 + (bg & 255)) / 10 > 150;
+        boolean light = SeasonView.light(card);
         getWindow().getDecorView().setSystemUiVisibility(light ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0);
-        ((View) scroll.getParent()).setBackgroundColor(bg);
+        // Nền đặt ở khung ngoài cùng để trăng rằm nằm giữa nền và nội dung.
+        ((View) backdrop.getParent()).setBackgroundColor(bg);
         return changed;
+    }
+
+    /** Lịch mùa quyết định hiệu ứng; công tắc bật hay tắt thì theo hub (chưa biết thì bật). */
+    private void decorate() {
+        android.content.SharedPreferences p = Monitor.prefs(this);
+        boolean snow = p.getBoolean("tuyet", true), lights = p.getBoolean("den_noel", true);
+        backdrop.set(season, snow, lights, bg, muted, dp(BAR_DP));
+        effects.set(season, snow, lights, bg, muted, dp(BAR_DP));
+        header.set(card, textColor, Season.newYear(this), decor());
+        footer.set(decor(), !SeasonView.light(bg));
+        footer.setVisibility(decor().isEmpty() ? View.GONE : View.VISIBLE);
+        // Đêm Trung Thu chừa một khoảng trời cho trăng rằm.
+        sky.setVisibility(season.equals("trungthu") && snow ? View.VISIBLE : View.GONE);
+    }
+
+    /** Mùa để vẽ hình trang trí; rỗng khi ngoài mùa hoặc tắt công tắc dây đèn. */
+    private String decor() {
+        return Monitor.prefs(this).getBoolean("den_noel", true) ? season : "";
+    }
+
+    /** Nền thẻ có hình trang trí và chừa chỗ để hình không lấn chữ. */
+    private void dress(LinearLayout box, int kind, boolean empty, long seed, int side, int vertical) {
+        boolean on = !decor().isEmpty();
+        box.setBackground(new Decor.Card(this, decor(), card, !SeasonView.light(card), kind, empty, seed));
+        int top = on ? dp(vertical + 10) : dp(vertical);
+        // Ô tài khoản có hai cặp hình đứng ở đáy.
+        int bottom = on ? dp(vertical + (kind == Decor.ACCOUNT ? 34 : 20)) : dp(vertical);
+        box.setPadding(dp(side), top, dp(side), bottom);
     }
 
     private static int pick(JSONObject c, String key, int fallback) {
@@ -159,14 +242,19 @@ public class MainActivity extends Activity {
     }
 
     private void show() {
-        if (scroll.getParent() != null) theme();
+        season = Season.now(this);
+        theme();
+        decorate();
         root.removeAllViews();
         drawn = "";
         state = null;
         list = null;
-        root.addView(text("Roblox Hub", 26, textColor));
+        if (sky.getParent() != null) ((LinearLayout) sky.getParent()).removeView(sky);
+        root.addView(sky, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(160)));
         if (Monitor.paired(this)) showStatus();
         else showPairing();
+        if (footer.getParent() != null) ((LinearLayout) footer.getParent()).removeView(footer);
+        root.addView(footer, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(84)));
     }
 
     private void showPairing() {
@@ -284,7 +372,6 @@ public class MainActivity extends Activity {
                     public void run() {
                         stopService(new Intent(MainActivity.this, WatchService.class));
                         Monitor.unpair(MainActivity.this);
-                        winter.set(false, false);
                         show();
                     }
                 });
@@ -343,7 +430,7 @@ public class MainActivity extends Activity {
                         item.addView(button("Thu hồi quyền", v -> confirm("Thu hồi " + name + "? Thiết bị này sẽ phải ghép đôi lại.", "Thu hồi", () -> revokePairedDevice(id, name, adminPin))));
                         root.addView(item, spaced());
                     }
-                    root.addView(button("Quay lại", v -> show()), spaced()); theme();
+                    root.addView(button("Quay lại", v -> show()), spaced());
                 } catch (Exception e) { Toast.makeText(this, "Phản hồi danh sách không hợp lệ", Toast.LENGTH_LONG).show(); }
             });
         }).start();
@@ -450,27 +537,22 @@ public class MainActivity extends Activity {
     }
 
     private void draw() {
+        // Sang mùa hoặc máy tính đổi chủ đề thì dựng lại cả màn hình bằng màu mới.
+        season = Season.now(this);
+        if (theme()) show();
+        decorate();
         if (!Monitor.paired(this)) {
             if (state != null) show();
             return;
         }
         if (state == null) return;
-        // Máy tính đổi chủ đề thì dựng lại cả màn hình bằng màu mới.
-        if (theme()) show();
         boolean ok = Monitor.problem.isEmpty();
         long ago = (System.currentTimeMillis() - Monitor.updated) / 1000;
         state.setText(ok ? "● Đã kết nối · cập nhật " + ago + " giây trước" : Monitor.problem);
         state.setTextColor(ok ? good : bad);
         JSONObject hub = Monitor.last;
-        boolean snow = false, lights = false;
         JSONArray switches = hub.optJSONArray("switches");
-        for (int i = 0; switches != null && i < switches.length(); i++) {
-            JSONObject s = switches.optJSONObject(i);
-            if ("tuyet".equals(s.optString("key"))) snow = s.optBoolean("on");
-            if ("den_noel".equals(s.optString("key"))) lights = s.optBoolean("on");
-        }
-        winter.set(snow && noelNow(), lights && noelNow());
-        String now = "" + Monitor.accounts + ok + hub.optBoolean("control") + switches + hub.optString("theme");
+        String now = "" + Monitor.accounts + ok + hub.optBoolean("control") + switches + hub.optString("theme") + season + decor();
         if (now.equals(drawn)) return;
         drawn = now;
         list.removeAllViews();
@@ -492,11 +574,15 @@ public class MainActivity extends Activity {
         for (int i = 0; switches != null && i < switches.length(); i++) {
             JSONObject s = switches.optJSONObject(i);
             final String key = s.optString("key");
-            if ((key.equals("tuyet") || key.equals("den_noel")) && !noelNow()) continue;
+            if ((key.equals("tuyet") || key.equals("den_noel")) && season.isEmpty()) continue;
             Switch t = toggle(s.optString("name"), s.optBoolean("on"));
             t.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                 @Override
                 public void onCheckedChanged(CompoundButton b, boolean on) {
+                    // Đổi ngay trên điện thoại, không chờ hub trả lời.
+                    if (key.equals("tuyet") || key.equals("den_noel")) {
+                        Monitor.prefs(MainActivity.this).edit().putBoolean(key, on).apply();
+                    }
                     send("switch", "key", key, "on", on);
                 }
             });
@@ -509,8 +595,7 @@ public class MainActivity extends Activity {
     /** Thẻ nhận diện điện thoại và trạng thái phiên ghép đôi hiện tại. */
     private View deviceCard(boolean connected, JSONObject hub) {
         LinearLayout box = column();
-        box.setBackground(round(card));
-        box.setPadding(dp(16), dp(14), dp(16), dp(14));
+        dress(box, Decor.DEVICE, false, 3, 16, 14);
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -546,13 +631,18 @@ public class MainActivity extends Activity {
     private void themeButton(JSONObject hub) {
         JSONArray themes = hub.optJSONArray("themes");
         if (themes == null) return;
-        final String[] files = new String[themes.length()];
-        final String[] titles = new String[themes.length()];
-        int current = -1;
+        // Chủ đề mùa chỉ hiện đúng mùa của nó theo lịch.
+        java.util.ArrayList<String> names = new java.util.ArrayList<>(), shown = new java.util.ArrayList<>();
         for (int i = 0; i < themes.length(); i++) {
             JSONArray t = themes.optJSONArray(i);
-            files[i] = t.optString(0);
-            titles[i] = t.optString(1);
+            if (t == null || Season.locked(t.optString(0), season)) continue;
+            names.add(t.optString(0));
+            shown.add(t.optString(1));
+        }
+        final String[] files = names.toArray(new String[0]);
+        final String[] titles = shown.toArray(new String[0]);
+        int current = -1;
+        for (int i = 0; i < files.length; i++) {
             if (files[i].equalsIgnoreCase(hub.optString("theme"))) current = i;
         }
         final int checked = current;
@@ -575,9 +665,8 @@ public class MainActivity extends Activity {
 
     private View accountCard(JSONObject a, boolean control, boolean fresh) {
         LinearLayout box = column();
-        box.setBackground(round(card));
-        box.setPadding(dp(14), dp(8), dp(14), dp(8));
         boolean open = a.optBoolean("open");
+        dress(box, Decor.ACCOUNT, !open, a.optLong("id"), 14, 8);
         String name = a.optString("name");
         String slot = a.isNull("slot") ? "" : " · Ô " + a.optInt("slot");
         box.addView(text(name + slot, 17, textColor));
@@ -613,36 +702,11 @@ public class MainActivity extends Activity {
         return box;
     }
 
-    private boolean noelNow() {
-        return season().equals("noel");
-    }
-
-    /** Tên mùa hôm nay theo res/raw/lich.txt (chép từ assets/lich.txt), giống hub. */
-    private String season() {
-        Calendar c = Calendar.getInstance();
-        int day = (c.get(Calendar.MONTH) + 1) * 100 + c.get(Calendar.DAY_OF_MONTH);
-        int full = c.get(Calendar.YEAR) * 10000 + day;
-        try (Scanner lines = new Scanner(getResources().openRawResource(R.raw.lich), "UTF-8")) {
-            while (lines.hasNextLine()) {
-                String[] w = lines.nextLine().trim().split("\\s+");
-                if (w.length < 3 || w[0].startsWith("#")) continue;
-                // Dài hơn 5 ký tự là có ghi năm.
-                int today = w[1].length() > 5 ? full : day;
-                int from = Integer.parseInt(w[1].replace("-", ""));
-                int to = Integer.parseInt(w[2].replace("-", ""));
-                // from > to là đợt vắt qua năm mới (Noel).
-                boolean inside = from <= to ? today >= from && today <= to : today >= from || today <= to;
-                if (inside) return w[0];
-            }
-        }
-        return "";
-    }
-
     /** Đổi biểu tượng app theo mùa. Gọi lúc rời app vì có máy đóng app khi đổi biểu tượng. */
     private void seasonIcon() {
         String[][] icons = {{"", "LauncherNormal"}, {"noel", "LauncherNoel"}, {"tet", "LauncherTet"},
                 {"he", "LauncherHe"}, {"trungthu", "LauncherTrungThu"}, {"halloween", "LauncherHalloween"}};
-        String now = season();
+        String now = Season.now(this);
         // Bật biểu tượng mới trước rồi mới tắt cái cũ, để lúc nào app cũng có biểu tượng.
         for (String[] i : icons) if (i[0].equals(now)) icon(i[1], true);
         for (String[] i : icons) if (!i[0].equals(now)) icon(i[1], false);

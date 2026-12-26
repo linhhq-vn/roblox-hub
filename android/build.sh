@@ -23,6 +23,10 @@ rm -rf build && mkdir -p build/res build/classes build/gen
 cp -r res/. build/res/
 # Lịch mùa dùng chung với máy tính.
 mkdir -p build/res/raw && cp ../assets/lich.txt build/res/raw/lich.txt
+# Hình trang trí dùng chung với máy tính.
+for f in ../assets/trang_tri/*.rgba; do cp "$f" "build/res/raw/tt_$(basename "$f")"; done
+# Màu các chủ đề mùa và sáng/tối, dùng khi chưa nhận được màu từ máy tính.
+for t in noel tet he trungthu halloween light dark; do cp "../theme/$t.theme" "build/res/raw/theme_$t.theme"; done
 aapt package -f -M AndroidManifest.xml -S build/res -I "$ANDROID_JAR" -J build/gen -F build/unsigned.apk
 javac -encoding utf-8 -source 8 -target 8 -nowarn -classpath "$ANDROID_JAR" -d build/classes \
   $(find src build/gen -name '*.java')

@@ -8,7 +8,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse as km;
 
 pub const ID_GAME_BOX: usize = 1022;
 const ID_FILTER: usize = 1023;
-const TABS: [&str; 4] = ["Tất cả", "Thông tin", "Cảnh báo", "Lỗi"];
+const TABS: [&str; 5] = ["Tất cả", "Thông tin", "Cảnh báo", "Lỗi", "Thao tác"];
 
 thread_local! {
     static PANEL: Cell<isize> = const { Cell::new(0) };
@@ -175,6 +175,11 @@ fn pos_at(panel: HWND, x: i32, y: i32) -> Option<Pos> {
         column
     };
     Some((i, column))
+}
+
+/// Khung nhật ký.
+pub fn panel() -> HWND {
+    hwnd_of(PANEL.get())
 }
 
 pub fn is_open() -> bool {
@@ -446,6 +451,11 @@ unsafe extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             );
             gdi::ReleaseDC(hwnd, hdc);
         }
+        if msg == wm::WM_PAINT && hwnd.0 as isize == FILTER.get() {
+            let hdc = gdi::GetDC(hwnd);
+            crate::decor::paint(hwnd, hdc, crate::decor::Spot::LogTop);
+            gdi::ReleaseDC(hwnd, hdc);
+        }
         result
     }
 }
@@ -505,8 +515,19 @@ fn repaint() {
     }
 }
 
-/// 1 = thông tin, 2 = cảnh báo, 3 = lỗi.
+/// Dòng ghi lại thao tác với hub (và đo độ trễ): chỉ hiện ở tab "Thao tác".
+fn is_action(line: &str) -> bool {
+    let msg = split_line(line).1;
+    ["Chậm:", "Menu khay:", "Mở hub:", "Cửa sổ hub ", "Hub đang ẩn nhưng"]
+        .iter()
+        .any(|start| msg.starts_with(start))
+}
+
+/// 1 = thông tin, 2 = cảnh báo, 3 = lỗi, 4 = thao tác.
 fn level(line: &str) -> usize {
+    if is_action(line) {
+        return 4;
+    }
     let l = line.to_lowercase();
     if l.contains("lỗi") || l.contains("không được") || l.contains("panic") {
         3
@@ -528,7 +549,7 @@ fn raw_lines() -> Vec<String> {
         t.borrow()
             .lines()
             .skip(CLEARED.get())
-            .filter(|l| tab == 0 || level(l) == tab)
+            .filter(|l| if tab == 0 { level(l) != 4 } else { level(l) == tab })
             .filter(|l| l.to_lowercase().contains(&needle))
             .map(String::from)
             .collect()
@@ -536,7 +557,7 @@ fn raw_lines() -> Vec<String> {
 }
 
 /// Vị trí các tab và ba nút (Chép, Xóa, Đóng) trên thanh đầu khung.
-fn header(panel: HWND, width: i32) -> ([RECT; 4], [RECT; 3]) {
+fn header(panel: HWND, width: i32) -> ([RECT; 5], [RECT; 3]) {
     let s = scale_of(panel);
     let px = |v: i32| (v as f32 * s) as i32;
     let r = |x: i32, w: i32| RECT {
@@ -550,6 +571,7 @@ fn header(panel: HWND, width: i32) -> ([RECT; 4], [RECT; 3]) {
         r(px(146), px(80)),
         r(px(228), px(80)),
         r(px(310), px(46)),
+        r(px(358), px(80)),
     ];
     let buttons = [
         r(width - px(164), px(52)),
@@ -581,6 +603,7 @@ fn paint(panel: HWND) {
             },
             c_border(),
         );
+        crate::decor::paint(panel, hdc, crate::decor::Spot::Log);
         let center = DT_CENTER | DT_VCENTER | DT_SINGLELINE;
         let title = RECT {
             left: px(14),
@@ -675,6 +698,8 @@ fn paint(panel: HWND) {
             }
             y += row;
         }
+        // Sau chữ và nút, để tuyết đọng đè lên trên.
+        crate::decor::paint(panel, hdc, crate::decor::Spot::LogTop);
         crate::snow::layer(panel, hdc, rc.right, rc.bottom);
         let _ = gdi::BitBlt(screen, 0, 0, rc.right, rc.bottom, hdc, 0, 0, gdi::SRCCOPY);
         gdi::SelectObject(hdc, old);

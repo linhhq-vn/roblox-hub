@@ -28,6 +28,9 @@ mod msgbox;
 mod roblox_watch;
 mod settings;
 mod sidebar;
+mod banner;
+mod decor;
+mod snowcap;
 mod season;
 mod snow;
 mod system_window;
@@ -437,6 +440,9 @@ thread_local! {
     static STATE: RefCell<Option<HubState>> = const { RefCell::new(None) };
     static FONT: Cell<isize> = const { Cell::new(0) };
     static FONT_BOLD: Cell<isize> = const { Cell::new(0) };
+    /// Chữ cỡ đầy đủ, không co theo FIT: dùng cho menu và hộp thoại.
+    static FONT_FULL: Cell<isize> = const { Cell::new(0) };
+    static FONT_FULL_BOLD: Cell<isize> = const { Cell::new(0) };
     static LAST_FOCUS: Cell<isize> = const { Cell::new(0) };
     /// true khi cần hook chuột/phím (đang đồng bộ hoặc có cửa sổ thu nhỏ).
     static ACTIVE: Cell<bool> = const { Cell::new(false) };
@@ -539,14 +545,15 @@ fn reembed(st: &mut HubState) {
 
 fn make_fonts(dpi: u32) {
     unsafe {
-        for cell in [&FONT, &FONT_BOLD] {
+        for cell in [&FONT, &FONT_BOLD, &FONT_FULL, &FONT_FULL_BOLD] {
             let old = cell.get();
             if old != 0 {
                 let _ = DeleteObject(HFONT(old as *mut c_void));
             }
         }
-        let height = -(((10 * dpi as i32) / 72) as f32 * FIT.get()).round() as i32;
-        let mk = |weight: i32| {
+        let full = (10 * dpi as i32) / 72;
+        let height = -(full as f32 * FIT.get()).round() as i32;
+        let mk = |height: i32, weight: i32| {
             CreateFontW(
                 height,
                 0,
@@ -564,9 +571,21 @@ fn make_fonts(dpi: u32) {
                 w!("Segoe UI"),
             )
         };
-        FONT.set(mk(400).0 as isize);
-        FONT_BOLD.set(mk(600).0 as isize);
+        FONT.set(mk(height, 400).0 as isize);
+        FONT_BOLD.set(mk(height, 600).0 as isize);
+        FONT_FULL.set(mk(-full, 400).0 as isize);
+        FONT_FULL_BOLD.set(mk(-full, 600).0 as isize);
     }
+}
+
+/// Đo và vẽ bằng chữ cỡ đầy đủ, dù thanh công cụ đang co vì cửa sổ hẹp.
+fn with_full_fonts<R>(f: impl FnOnce() -> R) -> R {
+    let font = FONT.replace(FONT_FULL.get());
+    let bold = FONT_BOLD.replace(FONT_FULL_BOLD.get());
+    let result = f();
+    FONT.set(font);
+    FONT_BOLD.set(bold);
+    result
 }
 
 fn paint_main(hwnd: HWND) {
@@ -726,6 +745,22 @@ fn paint_main(hwnd: HWND) {
             DT_RIGHT | DT_VCENTER | DT_SINGLELINE,
         );
 
+        let slot_rects: Vec<RECT> = with_state_ref(|st| {
+            st.slots
+                .iter()
+                .filter(|slot| IsWindowVisible(**slot).as_bool())
+                .map(|slot| {
+                    let mut r = RECT::default();
+                    let _ = GetWindowRect(*slot, &mut r);
+                    let mut a = POINT { x: r.left, y: r.top };
+                    let _ = ScreenToClient(hwnd, &mut a);
+                    RECT { left: a.x, top: a.y, right: a.x + r.right - r.left, bottom: a.y + r.bottom - r.top }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+        decor::paint(hwnd, mem, decor::Spot::Main(&groups, &slot_rects));
+        banner::paint(mem, &groups, bar_h, s);
         snow::paint_lights(hwnd, mem);
         snow::layer(hwnd, mem, rc.right, rc.bottom);
         let _ = BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
@@ -1237,6 +1272,20 @@ fn slot_in_use(slot: HWND) -> bool {
     with_state_ref(|st| st.embedded.iter().any(|e| e.slot == idx)).unwrap_or(false)
 }
 
+/// (ô, cửa sổ game nếu là kiểu neo, vùng game đang hiện trên màn hình) của các ô có game.
+/// `None` = trạng thái đang bận.
+fn game_views() -> Option<Vec<(HWND, Option<HWND>, RECT)>> {
+    with_state_ref(|st| {
+        st.embedded
+            .iter()
+            .filter_map(|e| {
+                let slot = *st.slots.get(e.slot)?;
+                Some((slot, e.docked.then(|| hwnd_of(e.hwnd)), display_rect(st, e)?))
+            })
+            .collect()
+    })
+}
+
 fn set_hand_cursor() {
     use windows::Win32::UI::WindowsAndMessaging::IDC_HAND;
     unsafe {
@@ -1308,6 +1357,7 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                     let tall = RECT { bottom: h + card / 2, ..inner };
                     round_box(hdc, &tall, round, top_bg, top_bg);
                     fill(hdc, &RECT { top: h, ..tall }, c_slot());
+                    decor::paint(hwnd, hdc, decor::Spot::Slot { empty: false });
                     let badge = RECT {
                         left: px(8.0),
                         top: px(6.0),
@@ -1365,6 +1415,7 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                         draw_text(hdc, &usage, &at, c_text(), false, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                         game_left = at.left + width(&usage, FONT.get()) + px(14.0);
                     }
+                    let mut text_end = game_left;
                     // Ô quá hẹp thì bỏ, không đè lên các nút.
                     if title.right - game_left > px(48.0) {
                         let at = RECT { left: game_left, ..title };
@@ -1373,6 +1424,7 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                             None => "Chưa vào game".into(),
                         };
                         draw_text(hdc, &text, &at, c_muted(), false, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                        text_end = game_left + width(&text, FONT.get()) + px(10.0);
                     }
                     let label = single::mask(&label);
                     draw_text(
@@ -1388,6 +1440,8 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                         round_box(hdc, &again, px(ui::BUTTON), bg, bg);
                         draw_text(hdc, "Mở lại", &again, theme::get(C::ChuNutMoLai), false, center);
                     }
+                    let free = RECT { left: text_end, ..title };
+                    decor::paint(hwnd, hdc, decor::Spot::SlotHead(free));
                     let swap = swap_button(hwnd, rc.right);
                     let (bg, fg) = if target {
                         (c_accent(), c_on_accent())
@@ -1420,6 +1474,7 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                     SelectObject(hdc, op);
                     let _ = DeleteObject(pen);
                     let _ = DeleteObject(brush);
+                    decor::paint(hwnd, hdc, decor::Spot::Slot { empty: true });
 
                     let idx = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as usize;
                     let mid = rc.bottom / 2;
@@ -1485,6 +1540,7 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                         DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                     );
                 }
+                decor::paint(hwnd, hdc, decor::Spot::SlotTop);
                 });
                 LRESULT(0)
             }
@@ -5528,13 +5584,30 @@ fn main() {
             tray::quit(hwnd);
         }
 
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetTickCount() -> u32;
+        }
+        let mut last_slow = None;
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             if system_window::leave_input(&msg, hwnd) {
                 continue;
             }
             let _ = TranslateMessage(&msg);
+            // Đo chỗ gây trễ giao diện, ghi vào roblox-hub.log (tối đa mỗi giây một dòng).
+            let waited = GetTickCount().wrapping_sub(msg.time);
+            let started = Instant::now();
             DispatchMessageW(&msg);
+            let took = started.elapsed().as_millis();
+            let late = msg.message == WM_MOUSEMOVE && waited > 150;
+            if (took > 50 || late) && last_slow.is_none_or(|t: Instant| t.elapsed().as_secs() >= 1) {
+                last_slow = Some(Instant::now());
+                log_event(&format!(
+                    "Chậm: msg={:#06x} hwnd={:#x} wp={:#x} chờ={waited}ms xử lý={took}ms",
+                    msg.message, msg.hwnd.0 as isize, msg.wParam.0
+                ));
+            }
         }
     }
     LOCK.with(|l| l.borrow_mut().take());

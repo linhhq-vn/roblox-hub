@@ -98,7 +98,7 @@ final class Monitor {
                         problem = "Hub từ chối yêu cầu";
                     }
                 } else {
-                    apply(p, reply);
+                    apply(c, p, reply);
                 }
             } catch (Exception e) {
                 if (client != null) client.close();
@@ -160,7 +160,7 @@ final class Monitor {
         }.start();
     }
 
-    private static void apply(SharedPreferences p, JSONObject reply) {
+    private static void apply(Context c, SharedPreferences p, JSONObject reply) {
         long boot = reply.optLong("boot");
         long seq = reply.optLong("seq");
         boolean first = !p.contains("boot");
@@ -182,7 +182,18 @@ final class Monitor {
         accounts = list == null ? new JSONArray() : list;
         last = reply;
         JSONObject colors = reply.optJSONObject("colors");
-        if (colors != null) p.edit().putString("colors", colors.toString()).apply();
+        if (colors != null) {
+            // Nhớ tên chủ đề và mùa lúc nhận màu, để lúc mất kết nối không giữ màu mùa đã qua.
+            p.edit().putString("colors", colors.toString()).putString("theme", reply.optString("theme", "system"))
+                    .putString("colors_season", Season.now(c)).apply();
+        }
+        // Công tắc hiệu ứng theo hub, nhớ lại để dùng khi mất kết nối.
+        JSONArray switches = reply.optJSONArray("switches");
+        for (int i = 0; switches != null && i < switches.length(); i++) {
+            JSONObject s = switches.optJSONObject(i);
+            String key = s == null ? "" : s.optString("key");
+            if (key.equals("tuyet") || key.equals("den_noel")) p.edit().putBoolean(key, s.optBoolean("on")).apply();
+        }
         updated = System.currentTimeMillis();
         problem = "";
     }
