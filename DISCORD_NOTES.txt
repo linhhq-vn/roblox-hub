@@ -1,0 +1,6 @@
++ Thêm hiệu ứng và chủ đề Mùa hè, Trung Thu, Halloween
++ Trang trí góc và menu khay cho cả 5 mùa lễ
++ Lời chúc năm mới trên thanh trên dịp Tết
++ App Android (thử nghiệm) đổi giao diện theo mùa
++ Rê chuột trong Cài đặt đỡ trễ rõ
+- Sửa chữ bị nhỏ trong menu khi thu hẹp cửa sổ hub

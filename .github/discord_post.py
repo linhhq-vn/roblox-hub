@@ -61,7 +61,7 @@ def main():
     api = f"https://api.github.com/repos/{REPO}/releases/" + (f"tags/{tag}" if tag else "latest")
     token = os.getenv("GITHUB_TOKEN")
     release = request(api, headers={"Authorization": f"Bearer {token}"} if token else None)
-    with open("DISCORD_NOTES.md", encoding="utf-8-sig") as f:
+    with open("DISCORD_NOTES.txt", encoding="utf-8-sig") as f:
         notes = f.read().strip()
     message = build_message(release, notes, os.getenv("DISCORD_ROLE_ID", ""))
     sep = "&" if "?" in webhook else "?"
