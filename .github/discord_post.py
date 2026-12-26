@@ -1,0 +1,75 @@
+"""Đăng bản phát hành mới của Roblox Hub lên Discord, kèm nút tải xuống."""
+import json, os, sys, urllib.error, urllib.request
+
+REPO = os.getenv("GITHUB_REPOSITORY", "linhhq-vn/roblox-hub")
+UA = "RobloxHub-Release-Poster/1.0"
+
+
+def request(url, data=None, headers=None):
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as res:
+            return json.load(res)
+    except urllib.error.HTTPError as e:
+        sys.exit(f"Loi HTTP {e.code}: {e.read().decode(errors='replace')}")
+
+
+def button(label, url):
+    return {"type": 2, "style": 5, "label": label, "url": url}
+
+
+def build_message(release, notes, role_id=""):
+    tag = release["tag_name"]
+    assets = {a["name"]: a["browser_download_url"] for a in release["assets"]}
+    find = lambda test: next((url for name, url in assets.items() if test(name)), None)
+    setup = find(lambda n: "Setup" in n and n.endswith(".exe"))
+    apk = find(lambda n: n.endswith(".apk"))
+
+    buttons = []
+    if setup:
+        buttons.append(button("Tải cho Windows", setup))
+    if apk:
+        buttons.append(button("Tải APK Android", apk))
+    buttons.append(button("Tất cả file", release["html_url"]))
+
+    if len(notes) > 3000:
+        notes = notes[:3000].rsplit("\n", 1)[0] + "\n..."
+
+    text = lambda content: {"type": 10, "content": content}
+    body = [
+        {"type": 12, "items": [{"media": {"url":
+            f"https://raw.githubusercontent.com/{REPO}/{tag}/assets/logo.png"}}]},
+        text(f"## 🟢 Roblox Hub {tag}\nTải bản mới bằng nút bên dưới."),
+        {"type": 14},
+        text(f"**Nhật ký thay đổi:**\n```diff\n{notes}\n```"),
+        {"type": 14},
+        {"type": 1, "components": buttons},
+    ]
+    top = [text(f"<@&{role_id}>")] if role_id else []
+    return {
+        "flags": 32768,  # Components V2
+        "components": top + [{"type": 17, "accent_color": 0x57F287, "components": body}],
+        "allowed_mentions": {"roles": [role_id] if role_id else []},
+    }
+
+
+def main():
+    webhook = os.getenv("DISCORD_WEBHOOK")
+    if not webhook:
+        sys.exit("Thieu bien DISCORD_WEBHOOK")
+    tag = sys.argv[1] if len(sys.argv) > 1 else None
+    api = f"https://api.github.com/repos/{REPO}/releases/" + (f"tags/{tag}" if tag else "latest")
+    token = os.getenv("GITHUB_TOKEN")
+    release = request(api, headers={"Authorization": f"Bearer {token}"} if token else None)
+    with open("DISCORD_NOTES.md", encoding="utf-8-sig") as f:
+        notes = f.read().strip()
+    message = build_message(release, notes, os.getenv("DISCORD_ROLE_ID", ""))
+    sep = "&" if "?" in webhook else "?"
+    request(f"{webhook}{sep}with_components=true&wait=true",
+            data=json.dumps(message).encode(),
+            headers={"Content-Type": "application/json"})
+    print("Da dang len Discord:", release["tag_name"])
+
+
+if __name__ == "__main__":
+    main()

@@ -186,3 +186,16 @@ jobs:
           generate_release_notes: true
           overwrite_files: true
           files: dist/*
+
+  discord:
+    name: Thông báo lên Discord
+    needs: [version, release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Đăng bản mới
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          DISCORD_ROLE_ID: ${{ secrets.DISCORD_ROLE_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/discord_post.py "${{ needs.version.outputs.tag }}"
