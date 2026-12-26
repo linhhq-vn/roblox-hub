@@ -1,5 +1,6 @@
 """Đăng bản phát hành mới của Roblox Hub lên Discord, kèm nút tải xuống."""
 import json, os, sys, urllib.error, urllib.request
+from datetime import datetime, timedelta, timezone
 
 REPO = os.getenv("GITHUB_REPOSITORY", "linhhq-vn/roblox-hub")
 UA = "RobloxHub-Release-Poster/1.0"
@@ -16,6 +17,27 @@ def request(url, data=None, headers=None):
 
 def button(label, url):
     return {"type": 2, "style": 5, "label": label, "url": url}
+
+
+LOGOS = {"noel": "LogoNoel.png", "tet": "LogoTetHoliday.png", "he": "LogoSummer.png",
+         "trungthu": "LogoTrungThu.png", "halloween": "LogoHalloween.png"}
+
+
+def season_logo(today=None):
+    """Chon logo theo assets/lich.txt, giong cach Hub doi logo (gio Viet Nam)."""
+    today = today or datetime.now(timezone(timedelta(hours=7))).date()
+    with open("assets/lich.txt", encoding="utf-8-sig") as f:
+        for line in f:
+            words = line.split()
+            if len(words) < 3 or words[0] not in LOGOS:
+                continue
+            start, end = words[1], words[2]
+            now = today.strftime("%Y-%m-%d" if len(start) > 5 else "%m-%d")
+            # start > end: dot vat qua nam moi (Noel)
+            inside = start <= now <= end if start <= end else now >= start or now <= end
+            if inside:
+                return LOGOS[words[0]]
+    return "logo.png"
 
 
 def build_message(release, notes, role_id=""):
@@ -38,7 +60,7 @@ def build_message(release, notes, role_id=""):
     text = lambda content: {"type": 10, "content": content}
     body = [
         {"type": 12, "items": [{"media": {"url":
-            f"https://raw.githubusercontent.com/{REPO}/{tag}/assets/logo.png"}}]},
+            f"https://raw.githubusercontent.com/{REPO}/HEAD/assets/{season_logo()}"}}]},
         text(f"## 🟢 Roblox Hub {tag}\nTải bản mới bằng nút bên dưới."),
         {"type": 14},
         text(f"**Nhật ký thay đổi:**\n```diff\n{notes}\n```"),
@@ -61,7 +83,8 @@ def main():
     api = f"https://api.github.com/repos/{REPO}/releases/" + (f"tags/{tag}" if tag else "latest")
     token = os.getenv("GITHUB_TOKEN")
     release = request(api, headers={"Authorization": f"Bearer {token}"} if token else None)
-    with open("DISCORD_NOTES.txt", encoding="utf-8-sig") as f:
+    path = "DISCORD_NOTES.txt" if os.path.exists("DISCORD_NOTES.txt") else "DISCORD_NOTES.md"
+    with open(path, encoding="utf-8-sig") as f:
         notes = f.read().strip()
     message = build_message(release, notes, os.getenv("DISCORD_ROLE_ID", ""))
     sep = "&" if "?" in webhook else "?"
