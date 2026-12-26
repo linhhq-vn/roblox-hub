@@ -19,8 +19,8 @@ def button(label, url):
     return {"type": 2, "style": 5, "label": label, "url": url}
 
 
-LOGOS = {"noel": "LogoNoel.png", "tet": "LogoTetHoliday.png", "he": "LogoSummer.png",
-         "trungthu": "LogoTrungThu.png", "halloween": "LogoHalloween.png"}
+LOGOS = {"noel": "BannerNoel.png", "tet": "BannerTet.png", "he": "BannerSummer.png",
+         "trungthu": "BannerTrungThu.png", "halloween": "BannerHalloween.png"}
 
 
 def season_logo(today=None):
