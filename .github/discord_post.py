@@ -51,8 +51,8 @@ def build_message(release, notes, role_id=""):
     if setup:
         buttons.append(button("Tải cho Windows", setup))
     if apk:
-        buttons.append(button("Tải APK Android", apk))
-    buttons.append(button("Tất cả file", release["html_url"]))
+        buttons.append(button("Tải cho Android", apk))
+    buttons.append(button("Xem trên GitHub", release["html_url"]))
 
     if len(notes) > 3000:
         notes = notes[:3000].rsplit("\n", 1)[0] + "\n..."
@@ -61,7 +61,7 @@ def build_message(release, notes, role_id=""):
     body = [
         {"type": 12, "items": [{"media": {"url":
             f"https://raw.githubusercontent.com/{REPO}/HEAD/assets/{season_logo()}"}}]},
-        text(f"## 🟢 Roblox Hub {tag}\nTải bản mới bằng nút bên dưới."),
+        text(f"## 🟢 Roblox Hub {tag}\nĐã có bản mới!"),
         {"type": 14},
         text(f"**Nhật ký thay đổi:**\n```diff\n{notes}\n```"),
         {"type": 14},
@@ -70,7 +70,8 @@ def build_message(release, notes, role_id=""):
     top = [text(f"<@&{role_id}>")] if role_id else []
     return {
         "flags": 32768,  # Components V2
-        "components": top + [{"type": 17, "accent_color": 0x57F287, "components": body}],
+        "username": "RobloxHub Update",
+        "components": top + [{"type": 17, "accent_color": 0x368145, "components": body}],
         "allowed_mentions": {"roles": [role_id] if role_id else []},
     }
 
