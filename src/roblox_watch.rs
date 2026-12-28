@@ -111,6 +111,14 @@ pub fn seen(pid: u32) -> Option<Seen> {
     SEEN.lock().unwrap_or_else(|e| e.into_inner()).get(&pid).cloned()
 }
 
+/// User id của người chơi ở cửa sổ này: theo log, chưa vào game thì theo tài khoản app đang lưu.
+pub fn uid_of_window(pid: u32) -> Option<u64> {
+    seen(pid)
+        .map(|s| s.uid)
+        .filter(|&u| u != 0)
+        .or_else(|| native().get(&pid).and_then(|(l, _)| l.uid.parse().ok()))
+}
+
 pub fn seen_names() -> Vec<String> {
     let map = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     let mut names: Vec<String> = map.values().map(|s| s.name.clone()).filter(|n| !n.is_empty()).collect();
@@ -140,6 +148,8 @@ struct Guess {
     last: Option<Login>,
     known: HashSet<u32>,
     names: std::collections::BTreeMap<u32, Login>,
+    /// Số lần liên tiếp đọc file đăng nhập không ra gì.
+    misses: u8,
 }
 
 impl Guess {
@@ -150,7 +160,8 @@ impl Guess {
         let from_hub = now.as_ref().is_some_and(|l| {
             hub.iter().any(|(p, n)| running.contains(p) && n.eq_ignore_ascii_case(&l.name))
         });
-        let changed = self.started && now != self.last;
+        // Chỉ tính là đổi tài khoản khi tên đổi.
+        let changed = self.started && now.as_ref().map(|l| &l.name) != self.last.as_ref().map(|l| &l.name);
         if changed && !from_hub {
             // Đổi tài khoản: chỉ biết là cửa sổ nào khi có đúng một cửa sổ ngoài.
             self.names.clear();
@@ -228,7 +239,22 @@ fn stored_login() -> Option<Login> {
 
 fn name_windows(guess: &mut Guess, running: &HashSet<u32>) {
     let hub = HUB.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    guess.update(running, &hub, stored_login());
+    // Roblox đang mở thêm cửa sổ thì ghi đè file này, đọc hụt vài lần không phải là đăng xuất.
+    let now = match stored_login() {
+        Some(mut login) => {
+            guess.misses = 0;
+            if let Some(last) = guess.last.as_ref().filter(|l| l.name == login.name && login.uid.is_empty()) {
+                login.uid = last.uid.clone();
+            }
+            Some(login)
+        }
+        None if guess.misses < 5 => {
+            guess.misses += 1;
+            guess.last.clone()
+        }
+        None => None,
+    };
+    guess.update(running, &hub, now);
     let old = native().clone();
     // Tải ảnh ngoài khóa để luồng vẽ không phải đợi mạng.
     let fresh: std::collections::BTreeMap<_, _> = guess
@@ -415,7 +441,7 @@ fn fetch(url: &str, key: &str) -> Option<String> {
 }
 
 /// Tên dự phòng theo universe ID (một mã chung cho mọi "biển" của game).
-fn known_name(universe: &str) -> Option<&'static str> {
+pub(crate) fn known_name(universe: &str) -> Option<&'static str> {
     match universe {
         "994732206" => Some("Blox Fruits"),
         _ => None,

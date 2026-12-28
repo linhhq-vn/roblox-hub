@@ -145,11 +145,25 @@ fn file() -> Option<PathBuf> {
     data_dir("APPDATA").map(|d| d.join("accounts.dat"))
 }
 
+/// Gọi rất nhiều (cả khi rê chuột), nên chỉ đọc lại khi file đổi.
 pub fn list() -> Vec<Account> {
-    let Some(text) = file().and_then(|p| std::fs::read_to_string(p).ok()) else {
+    type Stamp = (std::time::SystemTime, u64);
+    static CACHE: std::sync::Mutex<Option<(Stamp, Vec<Account>)>> = std::sync::Mutex::new(None);
+    let Some(path) = file() else {
         return Vec::new();
     };
-    text.lines()
+    let stamp = path.metadata().ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((old, accounts)) = cache.as_ref()
+        && stamp == Some(*old)
+    {
+        return accounts.clone();
+    }
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Vec::new();
+    };
+    let accounts: Vec<Account> = text
+        .lines()
         .filter_map(|line| {
             let mut parts = line.split('\t');
             let id = parts.next()?.parse().ok()?;
@@ -160,7 +174,9 @@ pub fn list() -> Vec<Account> {
                 .collect::<Option<Vec<u8>>>()?;
             Some(Account { id, name, secret })
         })
-        .collect()
+        .collect();
+    *cache = stamp.map(|s| (s, accounts.clone()));
+    accounts
 }
 
 fn write(accounts: &[Account]) -> Result<(), String> {
@@ -705,6 +721,25 @@ pub fn refresh(accounts: Vec<Account>) {
     });
 }
 
+/// Roblox trả "[TITLE UNAVAILABLE]" cho một số game khi hỏi mà không đăng nhập:
+/// dùng tên dự phòng, không có thì hỏi lại bằng phiên của một acc trong hub.
+fn game_name(universe: &str) -> Option<String> {
+    let path = format!("/v1/games?universeIds={universe}");
+    let name = |body: String| {
+        json_value(&body, "name").map(str::to_string).filter(|n| n != "[TITLE UNAVAILABLE]")
+    };
+    get_text("games.roblox.com", &path)
+        .and_then(name)
+        .or_else(|| crate::roblox_watch::known_name(universe).map(String::from))
+        .or_else(|| {
+            list().iter().take(3).find_map(|a| {
+                let cookie = String::from_utf8(dpapi(&latest(a).secret, false)?).ok()?;
+                let r = request("GET", "games.roblox.com", &path, &base_headers(&cookie), &[]).ok()?;
+                (r.status == 200).then(|| r.text()).and_then(name)
+            })
+        })
+}
+
 /// Tên và ảnh của game đang chọn.
 pub fn game_info(place: String) {
     let tx = sender();
@@ -714,8 +749,7 @@ pub fn game_info(place: String) {
             &format!("/universes/v1/places/{place}/universe"),
         )
         .and_then(|b| json_value(&b, "universeId").map(|v| v.trim().to_string()))
-        .and_then(|u| get_text("games.roblox.com", &format!("/v1/games?universeIds={u}")))
-        .and_then(|b| json_value(&b, "name").map(str::to_string))
+        .and_then(|u| game_name(&u))
         .unwrap_or_else(|| "Không tải được tên game".into());
         let icon = image(
             &format!("/v1/places/gameicons?placeIds={place}&size=150x150&format=Png"),

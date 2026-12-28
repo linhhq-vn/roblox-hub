@@ -756,7 +756,15 @@ pub fn layer(window: HWND, hdc: gdi::HDC, w: i32, h: i32) {
         prepare(&mut scene, main, scale_of(main));
         unsafe {
             let source = gdi::CreateCompatibleDC(hdc);
-            let bitmap = gdi::CreateCompatibleBitmap(hdc, w, h);
+            // Cửa sổ không đổi cỡ thì dùng lại bitmap cũ, khỏi tạo mới mỗi lần vẽ.
+            let cu = scene.layers.remove(&(window.0 as isize)).filter(|l| l.w == w && l.h == h);
+            let bitmap = match cu {
+                Some(mut l) => {
+                    // Lấy bitmap ra, để Drop của Layer không xóa mất nó.
+                    std::mem::take(&mut l.bitmap)
+                }
+                None => gdi::CreateCompatibleBitmap(hdc, w, h),
+            };
             let old = gdi::SelectObject(source, bitmap);
             let _ = gdi::BitBlt(source, 0, 0, w, h, hdc, 0, 0, gdi::SRCCOPY);
             gdi::SelectObject(source, old);
@@ -770,35 +778,108 @@ pub fn layer(window: HWND, hdc: gdi::HDC, w: i32, h: i32) {
     });
 }
 
+/// DC và bitmap nháp, tạo một lần cho mỗi cửa sổ ở mỗi nhịp thay vì cho từng bông.
+struct Scratch {
+    clean: gdi::HDC,
+    memory: gdi::HDC,
+    source: gdi::HDC,
+    bitmap: gdi::HBITMAP,
+    first: gdi::HGDIOBJ,
+    w: i32,
+    h: i32,
+}
+
+impl Scratch {
+    unsafe fn new(screen: gdi::HDC) -> Self {
+        unsafe {
+            let memory = gdi::CreateCompatibleDC(screen);
+            let bitmap = gdi::CreateCompatibleBitmap(screen, 64, 64);
+            let first = gdi::SelectObject(memory, bitmap);
+            Scratch {
+                clean: gdi::CreateCompatibleDC(screen),
+                memory,
+                source: gdi::CreateCompatibleDC(screen),
+                bitmap,
+                first,
+                w: 64,
+                h: 64,
+            }
+        }
+    }
+
+    /// Nới bitmap nháp khi ô cần vẽ to hơn.
+    unsafe fn fit(&mut self, screen: gdi::HDC, w: i32, h: i32) {
+        if w <= self.w && h <= self.h {
+            return;
+        }
+        (self.w, self.h) = (w.max(self.w), h.max(self.h));
+        unsafe {
+            let bitmap = gdi::CreateCompatibleBitmap(screen, self.w, self.h);
+            gdi::SelectObject(self.memory, bitmap);
+            let _ = gdi::DeleteObject(self.bitmap);
+            self.bitmap = bitmap;
+        }
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        unsafe {
+            gdi::SelectObject(self.memory, self.first);
+            let _ = gdi::DeleteObject(self.bitmap);
+            let _ = gdi::DeleteDC(self.source);
+            let _ = gdi::DeleteDC(self.memory);
+            let _ = gdi::DeleteDC(self.clean);
+        }
+    }
+}
+
 /// Chép ô `r` từ bản sạch, phủ bông tuyết (nếu có) rồi đưa lên cửa sổ, không nháy.
-unsafe fn patch(screen: gdi::HDC, layer: &Layer, r: RECT, flake: Option<(&Flake, i32, i32)>) {
+unsafe fn patch(screen: gdi::HDC, scratch: &mut Scratch, layer: &Layer, r: RECT, flake: Option<(&Flake, i32, i32)>) {
     let r = RECT { left: r.left.max(0), top: r.top.max(0), right: r.right.min(layer.w), bottom: r.bottom.min(layer.h) };
     let (w, h) = (r.right - r.left, r.bottom - r.top);
     if w <= 0 || h <= 0 {
         return;
     }
     unsafe {
-        let clean = gdi::CreateCompatibleDC(screen);
-        let memory = gdi::CreateCompatibleDC(screen);
-        let source = gdi::CreateCompatibleDC(screen);
-        let bitmap = gdi::CreateCompatibleBitmap(screen, w, h);
-        let old_clean = gdi::SelectObject(clean, layer.bitmap);
-        let old = gdi::SelectObject(memory, bitmap);
-        let _ = gdi::BitBlt(memory, 0, 0, w, h, clean, r.left, r.top, gdi::SRCCOPY);
+        scratch.fit(screen, w, h);
+        let old_clean = gdi::SelectObject(scratch.clean, layer.bitmap);
+        let _ = gdi::BitBlt(scratch.memory, 0, 0, w, h, scratch.clean, r.left, r.top, gdi::SRCCOPY);
         if let Some((f, x, y)) = flake {
-            blend(memory, source, f, x - r.left, y - r.top);
+            blend(scratch.memory, scratch.source, f, x - r.left, y - r.top);
         }
-        let _ = gdi::BitBlt(screen, r.left, r.top, w, h, memory, 0, 0, gdi::SRCCOPY);
-        gdi::SelectObject(memory, old);
-        gdi::SelectObject(clean, old_clean);
-        let _ = gdi::DeleteObject(bitmap);
-        let _ = gdi::DeleteDC(source);
-        let _ = gdi::DeleteDC(memory);
-        let _ = gdi::DeleteDC(clean);
+        let _ = gdi::BitBlt(screen, r.left, r.top, w, h, scratch.memory, 0, 0, gdi::SRCCOPY);
+        gdi::SelectObject(scratch.clean, old_clean);
     }
 }
 
+thread_local! {
+    /// Đứng yên tới lúc này.
+    static HUSH: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Người dùng đang lăn chuột: tạm dừng tuyết một lát.
+pub fn hush() {
+    HUSH.set(Some(std::time::Instant::now() + std::time::Duration::from_millis(500)));
+}
+
 unsafe extern "system" fn tick(_: HWND, _: u32, _: usize, _: u32) {
+    // Đang kéo thẻ thì đứng yên một lúc, nhường luồng giao diện cho khối đang kéo.
+    // Đang giữ chuột trái (tô chữ, kéo cửa sổ) cũng đứng yên.
+    let held = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(1) } < 0;
+    let start = std::time::Instant::now();
+    if held || super::sidebar::dragging() || super::slotdrag::active() || HUSH.get().is_some_and(|t| start < t) {
+        return;
+    }
+    super::do_lag::do_viec("hieu_ung_mua", nhip);
+    // Nhịp vừa rồi nặng (máy đang bận) thì nghỉ bù, để tuyết không chiếm quá khoảng 1/10 thời gian.
+    let spent = start.elapsed();
+    if spent.as_millis() >= 8 {
+        HUSH.set(Some(std::time::Instant::now() + spent * 9));
+    }
+}
+
+fn nhip() {
     let main = HWND(MAIN.get() as *mut c_void);
     // Vài giây xem lịch một lần là đủ để tự bật tắt khi sang mùa.
     let now = SCENE.with(|c| {
@@ -821,7 +902,10 @@ unsafe extern "system" fn tick(_: HWND, _: u32, _: usize, _: u32) {
         repaint();
     }
     // Trước khi thoát sớm, để hình được ẩn khi hub thu nhỏ hay hết mùa.
-    super::decor::sync_game_corners(main);
+    // Dò cửa sổ che hình góc khá tốn, 5 lần mỗi giây là đủ.
+    if now % 5 == 0 {
+        super::decor::sync_game_corners(main);
+    }
     unsafe {
         if !festive() || !wm::IsWindowVisible(main).as_bool() || wm::IsIconic(main).as_bool() {
             return;
@@ -907,6 +991,7 @@ unsafe extern "system" fn tick(_: HWND, _: u32, _: usize, _: u32) {
                 let (ox, oy) = offset(window, main);
                 let flags = gdi::DCX_CACHE | gdi::DCX_CLIPCHILDREN | gdi::DCX_CLIPSIBLINGS;
                 let screen = gdi::GetDCEx(window, None, flags);
+                let mut scratch = Scratch::new(screen);
                 for (i, f) in flakes.iter().enumerate() {
                     let Some(&before) = layer.drawn.get(i) else {
                         continue;
@@ -916,8 +1001,8 @@ unsafe extern "system" fn tick(_: HWND, _: u32, _: usize, _: u32) {
                     let flake = Some((f, after.left, after.top));
                     // Rơi lại từ trên thì xóa chỗ cũ riêng, còn lại gộp chỗ cũ và mới.
                     if (after.top - before.top).abs() > f.size {
-                        patch(screen, layer, before, None);
-                        patch(screen, layer, after, flake);
+                        patch(screen, &mut scratch, layer, before, None);
+                        patch(screen, &mut scratch, layer, after, flake);
                     } else {
                         let both = RECT {
                             left: before.left.min(after.left),
@@ -925,9 +1010,10 @@ unsafe extern "system" fn tick(_: HWND, _: u32, _: usize, _: u32) {
                             right: before.right.max(after.right),
                             bottom: before.bottom.max(after.bottom),
                         };
-                        patch(screen, layer, both, flake);
+                        patch(screen, &mut scratch, layer, both, flake);
                     }
                 }
+                drop(scratch);
                 gdi::ReleaseDC(window, screen);
             }
         }

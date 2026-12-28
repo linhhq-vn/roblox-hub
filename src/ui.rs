@@ -13,7 +13,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse as km;
 use windows::Win32::UI::WindowsAndMessaging as wm;
 use windows::core::PCWSTR;
 
-use super::{c_text, fill, ini_get, ini_set, mix};
+use super::{c_muted, c_soft, c_text, fill, ini_get, ini_set, mix};
 
 /// Đường kính góc (đơn vị 96 dpi): thẻ và ô bo 12, nút bo 8.
 pub const CARD: f32 = 24.0;
@@ -327,6 +327,76 @@ pub fn track<K: PartialEq>(hwnd: HWND, msg: u32, lp: LPARAM, key: impl Fn(POINT)
         unsafe {
             let _ = gdi::InvalidateRect(hwnd, None, false);
         }
+    }
+}
+
+/// Dùng trong WM_SETCURSOR: con trỏ đang ở trên chỗ bấm được thì đổi thành bàn tay.
+pub fn hand_if(hwnd: HWND, wp: usize, over: impl FnOnce(POINT) -> bool) -> bool {
+    if wp != hwnd.0 as usize {
+        return false;
+    }
+    let mut p = POINT::default();
+    unsafe {
+        let _ = wm::GetCursorPos(&mut p);
+        let _ = gdi::ScreenToClient(hwnd, &mut p);
+    }
+    let yes = over(p);
+    if yes {
+        super::set_hand_cursor();
+    }
+    yes
+}
+
+/// Thanh cuộn dọc không có mũi tên. `pos`, `total`, `view` tính bằng pixel.
+pub struct Bar {
+    pub track: RECT,
+    pub thumb: RECT,
+    max: i32,
+}
+
+impl Bar {
+    pub fn new(track: RECT, total: i32, view: i32, pos: i32, s: f32) -> Option<Bar> {
+        let len = track.bottom - track.top;
+        if total <= view || view <= 0 || len <= 0 {
+            return None;
+        }
+        let size = ((len as i64 * view as i64 / total as i64) as i32)
+            .max((28.0 * s) as i32)
+            .min(len);
+        let max = total - view;
+        let top = track.top + ((len - size) as i64 * pos.clamp(0, max) as i64 / max as i64) as i32;
+        Some(Bar { track, thumb: RECT { top, bottom: top + size, ..track }, max })
+    }
+
+    /// Vùng bấm rộng hơn thanh một chút cho dễ trúng.
+    pub fn hit(&self, p: POINT) -> bool {
+        let wide = RECT { left: self.track.left - 4, right: self.track.right + 4, ..self.track };
+        inside(&wide, p)
+    }
+
+    /// Chỗ nắm khi nhấn ở độ cao `y`: trên nút kéo thì giữ nguyên, ngoài nút thì nút nhảy tới đó.
+    pub fn grab(&self, y: i32) -> i32 {
+        if y >= self.thumb.top && y < self.thumb.bottom {
+            y - self.thumb.top
+        } else {
+            (self.thumb.bottom - self.thumb.top) / 2
+        }
+    }
+
+    /// Vị trí cuộn khi kéo chuột tới độ cao `y`.
+    pub fn pos(&self, y: i32, grab: i32) -> i32 {
+        let free = (self.track.bottom - self.track.top) - (self.thumb.bottom - self.thumb.top);
+        if free <= 0 {
+            return 0;
+        }
+        let at = (y - grab - self.track.top).clamp(0, free);
+        (at as i64 * self.max as i64 / free as i64) as i32
+    }
+
+    pub fn draw(&self, hdc: gdi::HDC) {
+        let w = self.track.right - self.track.left;
+        round_box(hdc, &self.track, w, c_soft(), c_soft());
+        round_box(hdc, &self.thumb, w, c_muted(), c_muted());
     }
 }
 

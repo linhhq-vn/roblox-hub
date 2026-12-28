@@ -45,6 +45,7 @@
   "menu_them": [
     { "ma": "cookie", "ten": "Dán cookie từ clipboard" },
     { "ma": "cai_dat", "ten": "Cài đặt…" },
+    { "ma": "fps", "ten": "FPS và đồ họa ▸" },
     { "ma": "cung_server", "ten": "Vào cùng server ▸", "vach": true },
     { "ma": "tim_server", "ten": "Tìm server đủ chỗ cho các acc đang hiện" },
     { "ma": "lich_su", "ten": "Server vừa chơi ▸" },

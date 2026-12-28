@@ -61,7 +61,24 @@ fn parse_profile(text: &str) -> Profile {
 }
 
 pub fn profile(id: u64) -> Profile {
-    ini_get(&format!("may_{id}")).map_or_else(Profile::default, |v| parse_profile(&v))
+    ini_get(&format!("may_{id}"))
+        .or_else(|| ini_get("may_chung"))
+        .map_or_else(Profile::default, |v| parse_profile(&v))
+}
+
+/// Mức chung chọn trong menu "⋯", dùng cho cả acc thêm sau này.
+pub fn common() -> Profile {
+    ini_get("may_chung").map_or_else(Profile::default, |v| parse_profile(&v))
+}
+
+/// Đặt mức chung và áp cho mọi acc. OUTSIDE đi cuối để file được ghi đúng.
+pub fn set_all(change: impl Fn(Profile) -> Profile) {
+    let p = change(common());
+    ini_set("may_chung", &format!("{},{}", p.fps, u8::from(p.low)));
+    for a in accounts::list() {
+        set_profile(a.id, change(profile(a.id)));
+    }
+    set_profile(OUTSIDE, change(profile(OUTSIDE)));
 }
 
 /// Lưu mức của một acc (hoặc OUTSIDE).
@@ -125,6 +142,67 @@ fn settings_file() -> Option<PathBuf> {
     Some(dir.join("GlobalBasicSettings_13.xml"))
 }
 
+/// Đồ họa thấp kiểu Bloxstrap/Fishstrap. Chỉ dùng cờ nằm trong danh sách Roblox cho phép.
+const LOW_FLAGS: [(&str, &str); 7] = [
+    ("DFIntDebugFRMQualityLevelOverride", "1"),
+    ("DFFlagTextureQualityOverrideEnabled", "True"),
+    ("DFIntTextureQualityOverride", "0"),
+    ("FIntDebugForceMSAASamples", "1"),
+    ("DFFlagDebugPauseVoxelizer", "True"),
+    ("FIntFRMMaxGrassDistance", "0"),
+    ("FIntFRMMinGrassDistance", "0"),
+];
+
+/// Trộn cờ đồ họa thấp vào file cờ đang có. None = file không phải JSON, không đụng vào.
+fn merge_flags(original: &str) -> Option<String> {
+    let text = original.trim_start_matches('\u{feff}').trim();
+    let mut flags: serde_json::Map<String, serde_json::Value> =
+        if text.is_empty() { Default::default() } else { serde_json::from_str(text).ok()? };
+    for (key, value) in LOW_FLAGS {
+        flags.insert(key.into(), value.into());
+    }
+    serde_json::to_string_pretty(&flags).ok()
+}
+
+/// Ghi (hoặc gỡ) cờ trong mọi bản Roblox đã cài. File của người dùng được cất để trả lại.
+fn set_flags(low: bool) {
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else { return };
+    let Ok(versions) = std::fs::read_dir(PathBuf::from(local).join("Roblox").join("Versions")) else {
+        return;
+    };
+    for version in versions.flatten().map(|v| v.path()) {
+        if !version.join("RobloxPlayerBeta.exe").exists() {
+            continue;
+        }
+        let dir = version.join("ClientSettings");
+        let file = dir.join("ClientAppSettings.json");
+        // Bản cất rỗng = trước đó không có file.
+        let backup = dir.join("ClientAppSettings.hub-goc");
+        let done = if low {
+            let original = std::fs::read_to_string(&backup)
+                .unwrap_or_else(|_| std::fs::read_to_string(&file).unwrap_or_default());
+            let Some(new) = merge_flags(&original) else {
+                log_event("ClientAppSettings.json đang hỏng, hub không ghi đè");
+                continue;
+            };
+            std::fs::create_dir_all(&dir)
+                .and_then(|_| std::fs::write(&backup, &original))
+                .and_then(|_| std::fs::write(&file, new))
+        } else {
+            let Ok(original) = std::fs::read_to_string(&backup) else { continue };
+            let back = if original.is_empty() {
+                std::fs::remove_file(&file)
+            } else {
+                std::fs::write(&file, original)
+            };
+            back.and_then(|_| std::fs::remove_file(&backup))
+        };
+        if let Err(e) = done {
+            log_event(&format!("Không ghi được cờ đồ họa của Roblox: {e}"));
+        }
+    }
+}
+
 /// Ghi mức cần cho lần mở sắp tới. Giá trị gốc được nhớ trong ini để trả lại.
 fn write(want: Profile) -> Result<(), &'static str> {
     let saved = ini_get("lag_goc").filter(|v| !v.is_empty());
@@ -146,6 +224,7 @@ fn write(want: Profile) -> Result<(), &'static str> {
     if saved.is_none() {
         ini_set("lag_goc", &original.join(","));
     }
+    set_flags(want.low);
     let new = rewrite(&xml, &original, want);
     unlock();
     if new != xml {
@@ -356,6 +435,14 @@ pub fn cancel(names: Option<&[String]>) {
             *c = None;
         }
     });
+}
+
+#[test]
+fn keeps_user_flags() {
+    let out = merge_flags(r#"{"FFlagCuaToi":"True","FIntDebugForceMSAASamples":"4"}"#).unwrap();
+    assert!(out.contains("FFlagCuaToi") && out.contains(r#""FIntDebugForceMSAASamples": "1""#));
+    assert!(merge_flags("").is_some());
+    assert!(merge_flags("hỏng").is_none());
 }
 
 #[test]

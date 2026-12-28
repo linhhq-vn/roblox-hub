@@ -116,6 +116,14 @@ pub fn repaint() {
     }
 }
 
+fn cloak(window: HWND, on: bool) {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+    let value = on as i32;
+    unsafe {
+        let _ = DwmSetWindowAttribute(window, DWMWA_CLOAK, &value as *const i32 as *const _, 4);
+    }
+}
+
 pub fn close() {
     if is_open() {
         unsafe {
@@ -172,7 +180,12 @@ pub fn open(owner: HWND) {
         apply_titlebar(window);
         create_ram_edit(window);
         sync_ram_edit(window);
+        // Giấu cửa sổ tới khi vẽ xong khung đầu tiên, để không nháy trắng.
+        cloak(window, true);
         let _ = wm::ShowWindow(window, wm::SW_SHOW);
+        let _ = gdi::RedrawWindow(window, None, None,
+            gdi::RDW_INVALIDATE | gdi::RDW_UPDATENOW | gdi::RDW_ALLCHILDREN);
+        cloak(window, false);
         let _ = wm::SetForegroundWindow(window);
     }
 }

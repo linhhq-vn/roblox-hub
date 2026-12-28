@@ -218,6 +218,7 @@ fn read(edit: isize) -> String {
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
+            wm::WM_SETCURSOR if super::ui::hand_if(hwnd, wp.0, |p| super::ui::inside(&frames(scale_of(hwnd))[3], p)) => LRESULT(1),
             wm::WM_PAINT => {
                 ui::buffered(hwnd, |hdc, rc| {
                     fill(hdc, &rc, c_panel());

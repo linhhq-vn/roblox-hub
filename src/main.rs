@@ -13,6 +13,7 @@ mod prompt;
 mod update;
 mod workspace;
 mod audio;
+mod do_lag;
 mod dropdown;
 mod extra;
 mod games;
@@ -31,6 +32,7 @@ mod sidebar;
 mod banner;
 mod decor;
 mod snowcap;
+mod slotdrag;
 mod season;
 mod snow;
 mod system_window;
@@ -61,7 +63,7 @@ use windows::Win32::Graphics::Gdi::{
     CreateDIBSection, DIB_RGB_COLORS, GetDC, HBITMAP, HBRUSH, ReleaseDC,
 };
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, BitBlt, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, ClientToScreen,
+    BeginPaint, BitBlt, IntersectClipRect, SelectClipRgn, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, ClientToScreen,
     CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, CreatePen, CreateRectRgn,
     CreateSolidBrush, DEFAULT_CHARSET, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_RIGHT,
     DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, HDC, HFONT,
@@ -266,11 +268,18 @@ fn ini_text() -> String {
 }
 
 fn ini_get(key: &str) -> Option<String> {
-    ini_text()
-        .lines()
-        .filter_map(|l| l.split_once('='))
-        .find(|(k, _)| k.trim() == key)
-        .map(|(_, v)| v.trim().to_string())
+    // Tìm thẳng trong bản nhớ tạm, không sao chép cả file mỗi lần hỏi.
+    let find = |text: &str| {
+        text.lines()
+            .filter_map(|l| l.split_once('='))
+            .find(|(k, _)| k.trim() == key)
+            .map(|(_, v)| v.trim().to_string())
+    };
+    if let Some(text) = INI.lock().unwrap_or_else(|e| e.into_inner()).as_deref() {
+        return find(text);
+    }
+    // Lần đầu: để ini_text() đọc file rồi nhớ lại.
+    find(&ini_text())
 }
 
 /// Ghi một khóa vào roblox-hub.ini, giữ nguyên các dòng khác.
@@ -448,6 +457,8 @@ thread_local! {
     static ACTIVE: Cell<bool> = const { Cell::new(false) };
     static DRAG: Cell<isize> = const { Cell::new(0) };
     static BTN: Cell<u32> = const { Cell::new(0) };
+    /// Các nút chuột đang giữ mà cú nhấn bắt đầu ở ngoài ô Roblox.
+    static HUB_HELD: Cell<u32> = const { Cell::new(0) };
     static LAST_HOVER: Cell<isize> = const { Cell::new(0) };
     static LAST_MOVE: Cell<Option<Instant>> = const { Cell::new(None) };
     static PRESSED: RefCell<[bool; 256]> = const { RefCell::new([false; 256]) };
@@ -588,6 +599,31 @@ fn with_full_fonts<R>(f: impl FnOnce() -> R) -> R {
     result
 }
 
+thread_local! {
+    /// Hai hình đệm của cửa sổ chính: (nền đã vẽ, khung để phủ tuyết, rộng, cao).
+    static HINH_DEM: Cell<(isize, isize, i32, i32)> = const { Cell::new((0, 0, 0, 0)) };
+}
+
+/// Lấy hai hình đệm đúng cỡ. `true` = vừa tạo mới, phải vẽ lại toàn bộ.
+unsafe fn hinh_dem(hdc: HDC, w: i32, h: i32) -> (HBITMAP, HBITMAP, bool) {
+    let bitmap = |raw: isize| HBITMAP(raw as *mut c_void);
+    let (nen, khung, cu_w, cu_h) = HINH_DEM.get();
+    if nen != 0 && khung != 0 && (cu_w, cu_h) == (w, h) {
+        return (bitmap(nen), bitmap(khung), false);
+    }
+    unsafe {
+        for cu in [nen, khung] {
+            if cu != 0 {
+                let _ = DeleteObject(bitmap(cu));
+            }
+        }
+        let nen = CreateCompatibleBitmap(hdc, w, h);
+        let khung = CreateCompatibleBitmap(hdc, w, h);
+        HINH_DEM.set((nen.0 as isize, khung.0 as isize, w, h));
+        (nen, khung, true)
+    }
+}
+
 fn paint_main(hwnd: HWND) {
     unsafe {
         let mut ps = PAINTSTRUCT::default();
@@ -598,9 +634,15 @@ fn paint_main(hwnd: HWND) {
         let bar_h = (labels::size("/thanh_tren/cao") * s) as i32;
         let status_h = (32.0 * s) as i32;
 
+        let (w, h) = (rc.right.max(1), rc.bottom.max(1));
+        let (nen, khung, moi) = hinh_dem(hdc, w, h);
         let mem = CreateCompatibleDC(hdc);
-        let bmp = CreateCompatibleBitmap(hdc, rc.right.max(1), rc.bottom.max(1));
-        let old = SelectObject(mem, bmp);
+        let old = SelectObject(mem, nen);
+        // Hình đệm còn giữ lần vẽ trước: chỉ vẽ lại vùng Windows báo đã đổi.
+        if !moi {
+            let p = ps.rcPaint;
+            IntersectClipRect(mem, p.left, p.top, p.right, p.bottom);
+        }
 
         fill(mem, &rc, c_bg());
         fill(
@@ -762,10 +804,16 @@ fn paint_main(hwnd: HWND) {
         decor::paint(hwnd, mem, decor::Spot::Main(&groups, &slot_rects));
         banner::paint(mem, &groups, bar_h, s);
         snow::paint_lights(hwnd, mem);
-        snow::layer(hwnd, mem, rc.right, rc.bottom);
-        let _ = BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+        SelectClipRgn(mem, HRGN::default());
+        // Tuyết phủ lên bản chép, để hình đệm nền luôn sạch.
+        let tren = CreateCompatibleDC(hdc);
+        let old_tren = SelectObject(tren, khung);
+        let _ = BitBlt(tren, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+        snow::layer(hwnd, tren, rc.right, rc.bottom);
+        let _ = BitBlt(hdc, 0, 0, rc.right, rc.bottom, tren, 0, 0, SRCCOPY);
+        SelectObject(tren, old_tren);
+        let _ = DeleteDC(tren);
         SelectObject(mem, old);
-        let _ = DeleteObject(bmp);
         let _ = DeleteDC(mem);
         let _ = EndPaint(hwnd, &ps);
     }
@@ -1142,7 +1190,7 @@ fn slot_action(slot: HWND, close: bool) {
 /// Giấu cửa sổ của tiến trình sắp tắt, để lúc đóng nó không chớp lên màn hình.
 /// Cửa sổ đang treo thì bỏ qua, nếu không hub bị treo theo.
 fn hide_roblox_windows(pid: u32) {
-    use windows::Win32::UI::WindowsAndMessaging::IsHungAppWindow;
+    use windows::Win32::UI::WindowsAndMessaging::{self as wm, IsHungAppWindow};
     vm_reset();
     with_state(|st| {
         let before = st.embedded.len();
@@ -1166,11 +1214,11 @@ fn hide_roblox_windows(pid: u32) {
         unsafe {
             GetWindowThreadProcessId(h, Some(&mut owner));
             if owner == pid && !IsHungAppWindow(h).as_bool() {
-                // Đẩy ra ngoài màn hình rồi mới ẩn.
+                // Đẩy ra ngoài màn hình rồi mới ẩn. Gửi bất đồng bộ để không phải đợi Roblox trả lời.
                 let x = GetSystemMetrics(SM_XVIRTUALSCREEN) - 8000;
                 let _ = SetWindowPos(h, HWND::default(), x, 0, 0, 0,
-                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-                let _ = ShowWindow(h, SW_HIDE);
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | wm::SWP_ASYNCWINDOWPOS);
+                let _ = wm::ShowWindowAsync(h, SW_HIDE);
             }
         }
     }
@@ -1186,8 +1234,8 @@ fn kill_all_roblox() {
             let Ok(process) = OpenProcess(PROCESS_TERMINATE, false, pid) else {
                 continue;
             };
-            hide_roblox_windows(pid);
-            if TerminateProcess(process, 0).is_ok() {
+            do_lag::do_viec("an_cua_so_game", || hide_roblox_windows(pid));
+            if do_lag::do_viec("tat_game", || TerminateProcess(process, 0).is_ok()) {
                 closed += 1;
             }
             let _ = windows::Win32::Foundation::CloseHandle(process);
@@ -1212,8 +1260,8 @@ fn kill_roblox(e: &Embedded) -> bool {
         let Ok(process) = OpenProcess(PROCESS_TERMINATE, false, pid) else {
             return false;
         };
-        hide_roblox_windows(pid);
-        let ok = TerminateProcess(process, 0).is_ok();
+        do_lag::do_viec("an_cua_so_game", || hide_roblox_windows(pid));
+        let ok = do_lag::do_viec("tat_game", || TerminateProcess(process, 0).is_ok());
         let _ = windows::Win32::Foundation::CloseHandle(process);
         if ok {
             if e.thumb != 0 {
@@ -1306,14 +1354,9 @@ fn slot_hot(slot: HWND, p: POINT) -> Option<usize> {
     all.iter().position(|r| ui::inside(r, p))
 }
 
-unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    ui::track(hwnd, msg, lp, |p| slot_hot(hwnd, p));
+/// Vẽ cả một ô. Dùng cho cửa sổ ô và ảnh lúc kéo ô.
+fn paint_slot(hwnd: HWND, hdc: windows::Win32::Graphics::Gdi::HDC, rc: RECT) {
     unsafe {
-        match msg {
-            WM_ERASEBKGND => LRESULT(1),
-            WM_PAINT => {
-                // Ô game: không phủ tuyết.
-                ui::buffered_plain(hwnd, |hdc, rc| {
                 let card = (ui::CARD * scale_of(hwnd)) as i32;
                 fill(hdc, &rc, c_bg());
                 round_box(hdc, &rc, card, c_slot(), c_slot());
@@ -1541,7 +1584,17 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                     );
                 }
                 decor::paint(hwnd, hdc, decor::Spot::SlotTop);
-                });
+    }
+}
+
+unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    ui::track(hwnd, msg, lp, |p| slot_hot(hwnd, p));
+    unsafe {
+        match msg {
+            WM_ERASEBKGND => LRESULT(1),
+            WM_PAINT => {
+                // Ô game: không phủ tuyết.
+                ui::buffered_plain(hwnd, |hdc, rc| paint_slot(hwnd, hdc, rc));
                 LRESULT(0)
             }
             WM_SIZE => {
@@ -1593,13 +1646,27 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                         perf::reopen(hwnd);
                     } else if msg == WM_LBUTTONDBLCLK && y >= 0 && y < header_h(hwnd) {
                         panes::toggle(hwnd);
+                    } else if y >= 0 && y < header_h(hwnd) {
+                        slotdrag::press(hwnd);
                     }
                 } else {
                     swap_click(hwnd);
                 }
                 LRESULT(0)
             }
-            // Rê vào nút "Tách" / "✕" thì hiện bàn tay.
+            WM_MOUSEMOVE if slotdrag::active() => {
+                slotdrag::step(false);
+                LRESULT(0)
+            }
+            WM_LBUTTONUP if slotdrag::active() => {
+                slotdrag::step(true);
+                LRESULT(0)
+            }
+            windows::Win32::UI::WindowsAndMessaging::WM_TIMER if wp.0 == slotdrag::TIMER => {
+                slotdrag::step(false);
+                LRESULT(0)
+            }
+            // Rê vào nút hoặc thanh tiêu đề (nắm kéo được) thì hiện bàn tay.
             WM_SETCURSOR => {
                 let mut p = POINT::default();
                 if !slot_in_use(hwnd) && with_state_ref(swapping) == Some(true) {
@@ -1620,6 +1687,7 @@ unsafe extern "system" fn slot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                         || point_in(&shot_button(hwnd, rc.right), p)
                         || (perf::slot_over(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as usize)
                             && point_in(&reopen_button(hwnd, rc.right), p))
+                        || (p.y >= 0 && p.y < header_h(hwnd) && panes::maxed() == 0)
                     {
                         set_hand_cursor();
                         return LRESULT(1);
@@ -2526,7 +2594,7 @@ fn tick(st: &mut HubState) {
 /// Hỏi vòng 30ms: nếu đang giữ chuột và con trỏ nằm trên một cửa sổ Roblox đã nhúng
 /// (kể cả control con bên trong nó) thì chuyển focus bàn phím sang cửa sổ đó.
 fn poll_focus() {
-    if ZOOM.get() != 0 {
+    if ZOOM.get() != 0 || mouse_reserved() {
         return;
     }
     unsafe {
@@ -2610,6 +2678,8 @@ enum Hover {
 fn poll_hover() {
     // Đang Alt+Tab, đang ở app khác, hoặc con trỏ đang lướt qua khe giữa hai ô: không đụng focus.
     if ZOOM.get() != 0
+        || mouse_reserved()
+        || unsafe { GetForegroundWindow() }.is_invalid()
         || accounts::login_open()
         || notes::is_open()
         || settings::is_open()
@@ -3608,6 +3678,25 @@ fn foreground_is_foreign() -> bool {
     }
 }
 
+/// Bỏ "luôn trên cùng" sẽ đẩy hub lên đầu các cửa sổ thường, che mất app vừa chuyển sang.
+/// Xếp hub xuống ngay dưới app đó. Bỏ qua desktop và cửa sổ topmost (taskbar, bảng Alt+Tab).
+fn put_hub_behind_foreground() {
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.is_invalid() || GetWindowLongPtrW(fg, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 {
+            return;
+        }
+        let mut name = [0u16; 32];
+        let n = windows::Win32::UI::WindowsAndMessaging::GetClassNameW(fg, &mut name) as usize;
+        let class = String::from_utf16_lossy(&name[..n]);
+        if class == "Progman" || class == "WorkerW" {
+            return;
+        }
+        let _ = SetWindowPos(hwnd_of(VM_MAIN.get()), fg, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+}
+
 fn set_hub_topmost(on: bool) {
     let m = VM_MAIN.get();
     if m == 0 {
@@ -3677,8 +3766,9 @@ fn vm_reset() {
 
 /// Hub luôn nằm trên cùng khi dùng chuột ảo, để cửa sổ Roblox thật (đang nằm dưới) không lộ ra.
 fn apply_topmost(st: &HubState) {
-    let on = st.vmouse > 0 && st.render.is_some();
-    VM_MODE.set(if on { st.vmouse } else { 0 });
+    let mode_on = st.vmouse > 0 && st.render.is_some();
+    VM_MODE.set(if mode_on { st.vmouse } else { 0 });
+    let on = mode_on && st.embedded.iter().any(|e| e.thumb != 0);
     vm_reset();
     VM_AWAY.set(false);
     unsafe {
@@ -3719,7 +3809,8 @@ fn vm_sweep() {
 /// Mỗi 30ms: ô nào đang ở dưới con trỏ thì cửa sổ Roblox của ô đó lên sân khấu, các ô khác đỗ ngoài màn hình.
 fn poll_stage() {
     vm_sweep();
-    if VM_MODE.get() == 0 {
+    // Không có cửa sổ foreground (đang chuyển cửa sổ): đợi nhịp sau.
+    if VM_MODE.get() == 0 || mouse_reserved() || unsafe { GetForegroundWindow() }.is_invalid() {
         return;
     }
     let away = hub_hidden(hwnd_of(VM_MAIN.get()))
@@ -3736,15 +3827,22 @@ fn poll_stage() {
         }
         vm_reset();
         VM_AWAY.set(true);
-        set_hub_topmost(false);
+        let ex = unsafe { GetWindowLongPtrW(hwnd_of(VM_MAIN.get()), GWL_EXSTYLE) } as u32;
+        if ex & WS_EX_TOPMOST.0 != 0 {
+            set_hub_topmost(false);
+            if foreground_is_foreign() {
+                put_hub_behind_foreground();
+            }
+        }
         return;
     }
     if !away {
         VM_AWAY.set(false);
         // Kiểm tra trạng thái thật: hub mà tụt xuống dưới thì cửa sổ Roblox đè lên nó.
         let ex = unsafe { GetWindowLongPtrW(hwnd_of(VM_MAIN.get()), GWL_EXSTYLE) } as u32;
-        if ex & WS_EX_TOPMOST.0 == 0 {
-            set_hub_topmost(true);
+        let has_game = with_state_ref(|st| st.embedded.iter().any(|e| e.thumb != 0)) == Some(true);
+        if has_game != (ex & WS_EX_TOPMOST.0 != 0) {
+            set_hub_topmost(has_game);
         }
     }
     if VM_GAP
@@ -3845,7 +3943,7 @@ fn game_pins_cursor() -> bool {
 
 /// Gọi từ hook chuột. Trả về true nếu nuốt sự kiện di chuyển (hub tự đặt con trỏ thật).
 fn vm_move(pt: POINT) -> bool {
-    if VM_MODE.get() == 0 || VM_BUSY.get() || hub_hidden(hwnd_of(VM_MAIN.get())) {
+    if VM_MODE.get() == 0 || VM_BUSY.get() || mouse_reserved() || hub_hidden(hwnd_of(VM_MAIN.get())) {
         return false;
     }
     let win = VM_WIN.get();
@@ -4218,8 +4316,73 @@ fn run_jobs(st: &HubState) {
     }
 }
 
+fn any_button_down() -> bool {
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+        .iter()
+        .any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
+}
+
+/// Đang kéo thứ gì đó bắt đầu ngoài ô Roblox (thẻ, chữ trong nhật ký, thanh cuộn, cửa sổ...):
+/// lúc này ô Roblox không được giành chuột hay focus.
+fn mouse_reserved() -> bool {
+    if HUB_HELD.get() != 0 && !any_button_down() {
+        HUB_HELD.set(0);
+    }
+    HUB_HELD.get() != 0 || sidebar::dragging() || slotdrag::active()
+}
+
+/// Gọi từ hook chuột, trước mọi xử lý khác: ghi nhớ cú nhấn bắt đầu ở đâu.
+fn track_press(msg: u32, pt: POINT) {
+    let (bit, down) = match msg {
+        WM_LBUTTONDOWN => (0x01, true),
+        WM_RBUTTONDOWN => (0x02, true),
+        WM_MBUTTONDOWN => (0x10, true),
+        WM_LBUTTONUP => (0x01, false),
+        WM_RBUTTONUP => (0x02, false),
+        WM_MBUTTONUP => (0x10, false),
+        _ => return,
+    };
+    if !down {
+        HUB_HELD.set(HUB_HELD.get() & !bit);
+        return;
+    }
+    // Lúc này Windows chưa tính cú nhấn mới, nên chỉ thấy các nút đã giữ từ trước.
+    let others = any_button_down();
+    if !others {
+        HUB_HELD.set(0);
+    }
+    if HUB_HELD.get() != 0 {
+        HUB_HELD.set(HUB_HELD.get() | bit);
+        return;
+    }
+    // Đang dùng chuột ảo hoặc đang giữ nút trong game: cú nhấn thuộc về Roblox.
+    if VM_ACTIVE.get() || (others && BTN.get() != 0) {
+        return;
+    }
+    let on_slot = with_state_ref(|st| {
+        hub_under(st, pt)
+            && st
+                .embedded
+                .iter()
+                .any(|e| display_rect(st, e).is_some_and(|r| point_in(&r, pt)))
+    })
+    .unwrap_or(true);
+    if !on_slot {
+        HUB_HELD.set(bit);
+        // Đang hiện con trỏ giả ở khe giữa hai ô: trả con trỏ thật để kéo.
+        if VM_GAP.get().is_some() {
+            vm_fake_hide();
+            vm_restore_cursors();
+        }
+    }
+}
+
 /// Trả về true nếu phải NUỐT sự kiện (cửa sổ thu nhỏ: hub tự gửi lại chuột thật vào cửa sổ Roblox).
 fn handle_mouse(msg: u32, pt: POINT, data: u32) -> bool {
+    // Đang kéo bắt đầu từ ngoài ô: không bắt chuột cho Roblox, kể cả lúc nhả trên ô.
+    if mouse_reserved() {
+        return false;
+    }
     let (bit, btn, is_down, is_up) = match msg {
         WM_LBUTTONDOWN => (0x01, 0u8, true, false),
         WM_RBUTTONDOWN => (0x02, 1, true, false),
@@ -4306,11 +4469,61 @@ fn handle_mouse(msg: u32, pt: POINT, data: u32) -> bool {
     swallow
 }
 
+/// Chẩn đoán "bấm vào game không ăn": ghi trạng thái chuột lúc nhấn trái lên một ô có Roblox.
+fn log_click(pt: POINT) {
+    let found = with_state_ref(|st| {
+        st.embedded.iter().find_map(|e| {
+            let mut r = RECT::default();
+            (unsafe { GetWindowRect(st.slots[e.slot], &mut r) }.is_ok() && point_in(&r, pt)).then_some((e.slot, e.hwnd))
+        })
+    })
+    .flatten();
+    let Some((slot, game)) = found else { return };
+    log_event(&format!(
+        "BẤM Slot {:02}: chuột ảo={} bật={} đúng ô={} giữ={} kéo={} tạm nhường={} app khác={} game đang focus={} phóng={} nút={}",
+        slot + 1,
+        VM_MODE.get(),
+        VM_ACTIVE.get(),
+        VM_WIN.get() == game,
+        HUB_HELD.get(),
+        slotdrag::active() || sidebar::dragging(),
+        VM_SUSPEND.get().is_some(),
+        foreground_is_foreign(),
+        unsafe { GetForegroundWindow() } == hwnd_of(game),
+        ZOOM.get() != 0,
+        BTN.get(),
+    ));
+}
+
 unsafe extern "system" fn mouse_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
-        if code == HC_ACTION as i32 && ACTIVE.get() {
+        if code == HC_ACTION as i32 {
             let ms = &*(lp.0 as *const MSLLHOOKSTRUCT);
             // Bỏ qua sự kiện do chính hub gửi (INJECTED) để không bị lặp.
+            let own = ms.flags & 1 == 0;
+            if own {
+                do_lag::do_tre(ms.time);
+                let msg = wp.0 as u32;
+                let up = matches!(msg, WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP);
+                if msg == WM_LBUTTONDOWN {
+                    log_click(ms.pt);
+                }
+                // Ghi nhớ trước khi xét: cú nhả cuối vẫn thuộc về lần kéo đang dở.
+                let was_held = up && HUB_HELD.get() != 0;
+                track_press(msg, ms.pt);
+                // Lúc đang nhấn xuống Windows chưa tính nút đó, nên đọc thẳng cờ.
+                let held = if matches!(msg, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN) {
+                    HUB_HELD.get() != 0
+                } else {
+                    was_held || mouse_reserved()
+                };
+                if held {
+                    return CallNextHookEx(HHOOK::default(), code, wp, lp);
+                }
+            }
+            if !ACTIVE.get() {
+                return CallNextHookEx(HHOOK::default(), code, wp, lp);
+            }
             if ms.flags & 1 != 0 {
                 // Chuột do app khác đặt (không phải hub): game đang tự canh giữa chuột.
                 if wp.0 as u32 == WM_MOUSEMOVE
@@ -4395,6 +4608,10 @@ unsafe extern "system" fn kbd_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT
         if code == HC_ACTION as i32 {
             let kb = &*(lp.0 as *const KBDLLHOOKSTRUCT);
             let msg = wp.0 as u32;
+            // 0x10 = phím do phần mềm gửi (INJECTED).
+            if kb.flags.0 & 0x10 == 0 {
+                do_lag::do_tre(kb.time);
+            }
             let ctrl = windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x11) < 0;
             if ctrl && (0x31..=0x39).contains(&kb.vkCode) && !foreground_is_foreign() && !hub_hidden(hwnd_of(VM_MAIN.get())) {
                 if msg == WM_KEYDOWN {
@@ -4607,7 +4824,7 @@ fn open_roblox() -> Result<(), String> {
     if let Some(dir) = exe.parent() {
         cmd.current_dir(dir);
     }
-    cmd.spawn().map(drop).map_err(|e| format!("Lỗi mở Roblox: {e}"))
+    do_lag::do_viec("mo_roblox", || cmd.spawn()).map(drop).map_err(|e| format!("Lỗi mở Roblox: {e}"))
 }
 
 fn close_pid(pid: u32) -> bool {
@@ -4616,8 +4833,8 @@ fn close_pid(pid: u32) -> bool {
         let Ok(process) = OpenProcess(PROCESS_TERMINATE, false, pid) else {
             return false;
         };
-        hide_roblox_windows(pid);
-        let ok = TerminateProcess(process, 0).is_ok();
+        do_lag::do_viec("an_cua_so_game", || hide_roblox_windows(pid));
+        let ok = do_lag::do_viec("tat_game", || TerminateProcess(process, 0).is_ok());
         let _ = windows::Win32::Foundation::CloseHandle(process);
         ok
     }
@@ -4625,7 +4842,8 @@ fn close_pid(pid: u32) -> bool {
 
 /// Tên các tài khoản đang mở hoặc đang được mở.
 fn open_accounts() -> std::collections::HashSet<String> {
-    let alive = roblox_watch::roblox_pids().unwrap_or_default();
+    // Dùng danh sách nhớ tạm 500 ms, không liệt kê tiến trình lại mỗi lần gọi.
+    let alive = alive_pids();
     let now = Instant::now();
     let mut names: std::collections::HashSet<String> = ACCOUNT_PIDS.with(|m| {
         m.borrow()
@@ -4635,7 +4853,7 @@ fn open_accounts() -> std::collections::HashSet<String> {
             .collect()
     });
     // Acc đã lưu nhưng đang chơi ở cửa sổ mở bằng Roblox: tính là đang mở.
-    let uids: Vec<u64> = outside_pids().into_iter().filter_map(|p| roblox_watch::seen(p).map(|s| s.uid)).collect();
+    let uids: Vec<u64> = outside_pids().into_iter().filter_map(roblox_watch::uid_of_window).collect();
     if !uids.is_empty() {
         names.extend(accounts::list().into_iter().filter(|a| uids.contains(&a.id)).map(|a| a.name));
     }
@@ -4692,6 +4910,11 @@ fn start_accounts_at(list: Vec<accounts::Account>, target: Option<String>) {
         }
         return;
     }
+    launch_now(list, target);
+}
+
+/// Xin vé rồi mở, không kiểm tra đang mở hay chưa (dùng ngay sau khi đóng cửa sổ cũ).
+fn launch_now(list: Vec<accounts::Account>, target: Option<String>) {
     retry_lock();
     let global = ini_get("place_id").filter(|v| v.parse::<u64>().is_ok());
     let notes = notes::load();
@@ -4732,7 +4955,7 @@ fn launch_with_ticket(name: &str, uri: &str) -> Result<(), String> {
         if let Some(dir) = exe.parent() {
             cmd.current_dir(dir);
         }
-        let child = cmd.spawn().map_err(|e| e.to_string())?;
+        let child = do_lag::do_viec("mo_roblox", || cmd.spawn()).map_err(|e| e.to_string())?;
         ACCOUNT_PIDS.with(|m| {
             let mut m = m.borrow_mut();
             m.insert(child.id(), name.to_string());
@@ -4993,7 +5216,7 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             }
             WM_ERASEBKGND => LRESULT(1),
             WM_PAINT => {
-                paint_main(hwnd);
+                do_lag::do_viec("ve_cua_so_chinh", || paint_main(hwnd));
                 LRESULT(0)
             }
             WM_SIZE => {
@@ -5014,23 +5237,30 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 system_window::edit_colors(wp)
             }
             WM_TIMER => {
-                if wp.0 == TIMER_TICK {
+                if wp.0 == TIMER_TICK && (sidebar::dragging() || slotdrag::active()) {
+                    // Đang kéo thẻ: để nhịp sau làm.
+                } else if wp.0 == TIMER_TICK {
                     // Đổi chế độ của Windows hoặc lưu file theme là áp dụng ngay.
-                    if theme::reload() {
-                        retheme_all(hwnd);
-                    }
-                    with_state(tick);
-                    update::tick(hwnd);
+                    do_lag::do_viec("theme", || {
+                        if theme::reload() {
+                            retheme_all(hwnd);
+                        }
+                    });
+                    do_lag::do_viec("tick", || {
+                        with_state(tick);
+                    });
+                    do_lag::do_viec("update", || update::tick(hwnd));
+                    do_lag::bao_cao();
                 } else if wp.0 == TIMER_FOCUS {
-                    poll_accounts();
-                    poll_zoom();
-                    poll_stage();
-                    audio::poll();
-                    shot::poll();
+                    do_lag::do_viec("poll_accounts", poll_accounts);
+                    do_lag::do_viec("poll_zoom", poll_zoom);
+                    do_lag::do_viec("poll_stage", poll_stage);
+                    do_lag::do_viec("audio", audio::poll);
+                    do_lag::do_viec("shot", shot::poll);
                     if hover_on() {
-                        poll_hover();
+                        do_lag::do_viec("poll_hover", poll_hover);
                     } else {
-                        poll_focus();
+                        do_lag::do_viec("poll_focus", poll_focus);
                     }
                 }
                 LRESULT(0)

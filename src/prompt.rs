@@ -194,6 +194,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 LRESULT(0)
             }
             wm::WM_CTLCOLOREDIT => system_window::edit_colors(wp),
+            wm::WM_SETCURSOR if ui::hand_if(hwnd, wp.0, |p| ui::inside(&frames(scale_of(hwnd))[1], p)) => LRESULT(1),
             wm::WM_LBUTTONUP => {
                 let p = POINT {
                     x: (lp.0 & 0xFFFF) as i16 as i32,

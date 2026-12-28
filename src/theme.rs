@@ -151,7 +151,7 @@ use std::time::SystemTime;
 
 use super::*;
 
-type Stamp = (String, bool, Option<SystemTime>, Option<SystemTime>);
+type Stamp = (String, bool, Option<SystemTime>, Option<String>, Option<SystemTime>);
 
 thread_local! {
     static COLORS: Cell<[u32; COUNT]> = const { Cell::new([0; COUNT]) };
@@ -229,13 +229,28 @@ pub fn reload() -> bool {
         Some(seasonal) if name.eq_ignore_ascii_case("system") => seasonal.to_string(),
         _ => name.clone(),
     };
-    let first = read(&effective);
-    let target = first.as_deref().and_then(|t| redirect(t, light)).map(String::from);
     let modified = |n: &str| path(n).and_then(|p| p.metadata().ok()?.modified().ok());
-    let stamp = (effective.clone(), light, modified(&effective), target.as_deref().and_then(modified));
-    if STAMP.with(|s| s.borrow().as_ref() == Some(&stamp)) {
+    // Chỉ xem giờ sửa file; chưa đổi gì thì khỏi đọc nội dung.
+    let unchanged = STAMP.with(|s| {
+        s.borrow().as_ref().is_some_and(|(name, was_light, time, target, target_time)| {
+            *name == effective
+                && *was_light == light
+                && *time == modified(&effective)
+                && *target_time == target.as_deref().and_then(modified)
+        })
+    });
+    if unchanged {
         return false;
     }
+    let first = read(&effective);
+    let target = first.as_deref().and_then(|t| redirect(t, light)).map(String::from);
+    let stamp = (
+        effective.clone(),
+        light,
+        modified(&effective),
+        target.clone(),
+        target.as_deref().and_then(modified),
+    );
     STAMP.with(|s| *s.borrow_mut() = Some(stamp));
     let used = target.unwrap_or(effective);
     let text = read(&used).unwrap_or_else(|| {

@@ -19,6 +19,10 @@ thread_local! {
     /// Đoạn đang tô: (chỗ bắt đầu kéo, chỗ hiện tại), mỗi chỗ là (dòng, ký tự).
     static SEL: Cell<Option<(Pos, Pos)>> = const { Cell::new(None) };
     static DRAG: Cell<bool> = const { Cell::new(false) };
+    /// Đang kéo thanh cuộn: chỗ nắm trên nút kéo.
+    static BAR: Cell<Option<i32>> = const { Cell::new(None) };
+    /// (số dòng đang lọc, số dòng vừa khung) của lần vẽ gần nhất.
+    static SIZE: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
     static WHEEL: Cell<i32> = const { Cell::new(0) };
     static FIRST: Cell<usize> = const { Cell::new(0) };
     static SCROLL: Cell<usize> = const { Cell::new(0) };
@@ -175,6 +179,78 @@ fn pos_at(panel: HWND, x: i32, y: i32) -> Option<Pos> {
         column
     };
     Some((i, column))
+}
+
+const EDGE_TIMER: usize = 2;
+
+fn scroll_bar(panel: HWND) -> Option<ui::Bar> {
+    let s = scale_of(panel);
+    let px = |v: i32| (v as f32 * s) as i32;
+    let row = px(20);
+    let (len, fit) = SIZE.get();
+    let mut rc = RECT::default();
+    unsafe {
+        let _ = wm::GetClientRect(panel, &mut rc);
+    }
+    let track = RECT { left: rc.right - px(10), top: px(38), right: rc.right - px(4), bottom: rc.bottom - px(4) };
+    ui::Bar::new(track, len as i32 * row, fit as i32 * row, FIRST.get() as i32 * row, s)
+}
+
+fn drag_bar(panel: HWND, y: i32, grab: i32) {
+    if let Some(bar) = scroll_bar(panel) {
+        let row = ((20.0 * scale_of(panel)) as i32).max(1);
+        let (len, fit) = SIZE.get();
+        let first = ((bar.pos(y, grab) + row / 2) / row) as usize;
+        SCROLL.set(len.saturating_sub(fit).saturating_sub(first));
+        repaint();
+    }
+}
+
+/// Đang tô chữ: kéo đoạn tô tới điểm (x, y), ra ngoài khung thì lấy dòng ở mép.
+fn extend_selection(panel: HWND, x: i32, y: i32) {
+    let s = scale_of(panel);
+    let top = (38.0 * s) as i32;
+    let mut rc = RECT::default();
+    unsafe {
+        let _ = wm::GetClientRect(panel, &mut rc);
+    }
+    let y = y.clamp(top, (rc.bottom - 1).max(top));
+    if let (Some((start, _)), Some(end)) = (SEL.get(), pos_at(panel, x, y)) {
+        SEL.set(Some((start, end)));
+        repaint();
+    }
+}
+
+/// Đang tô mà chuột ở trên hoặc dưới khung thì tự cuộn, càng xa càng nhanh.
+fn edge_scroll(panel: HWND) {
+    let s = scale_of(panel);
+    let top = (38.0 * s) as i32;
+    let row = ((20.0 * s) as i32).max(1);
+    let mut p = POINT::default();
+    let mut rc = RECT::default();
+    unsafe {
+        let _ = wm::GetCursorPos(&mut p);
+        let _ = gdi::ScreenToClient(panel, &mut p);
+        let _ = wm::GetClientRect(panel, &mut rc);
+    }
+    let lines = if p.y < top {
+        1 + (top - p.y) / (row * 3)
+    } else if p.y >= rc.bottom {
+        -(1 + (p.y - rc.bottom) / (row * 3))
+    } else {
+        return;
+    };
+    let (len, fit) = SIZE.get();
+    let next = SCROLL.get().saturating_add_signed(lines as isize).min(len.saturating_sub(fit));
+    if next != SCROLL.get() {
+        SCROLL.set(next);
+        repaint();
+        unsafe {
+            // Vẽ ngay để biết dòng nào đang ở mép.
+            let _ = gdi::UpdateWindow(panel);
+        }
+        extend_selection(panel, p.x, p.y);
+    }
 }
 
 /// Khung nhật ký.
@@ -648,6 +724,7 @@ fn paint(panel: HWND) {
         let mut y = px(38);
         let first = end.saturating_sub(fit);
         FIRST.set(first);
+        SIZE.set((lines.len(), fit));
         for (i, line) in lines[first..end].iter().enumerate() {
             let (time, msg) = split_line(line);
             let color = match level(line) {
@@ -664,7 +741,7 @@ fn paint(panel: HWND) {
             };
             let m = RECT {
                 left: px(96),
-                right: rc.right - px(10),
+                right: rc.right - px(16),
                 ..t
             };
             draw_text(hdc, time, &t, c_muted(), false, flags);
@@ -677,7 +754,7 @@ fn paint(panel: HWND) {
                 let r = RECT {
                     left: column_x(hdc, s, line, from),
                     top: y,
-                    right: column_x(hdc, s, line, to).min(rc.right - px(10)),
+                    right: column_x(hdc, s, line, to).min(rc.right - px(16)),
                     bottom: y + row,
                 };
                 gdi::SelectObject(hdc, font);
@@ -700,6 +777,9 @@ fn paint(panel: HWND) {
         }
         // Sau chữ và nút, để tuyết đọng đè lên trên.
         crate::decor::paint(panel, hdc, crate::decor::Spot::LogTop);
+        if let Some(bar) = scroll_bar(panel) {
+            bar.draw(hdc);
+        }
         crate::snow::layer(panel, hdc, rc.right, rc.bottom);
         let _ = gdi::BitBlt(screen, 0, 0, rc.right, rc.bottom, hdc, 0, 0, gdi::SRCCOPY);
         gdi::SelectObject(hdc, old);
@@ -744,8 +824,14 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         match msg {
             wm::WM_PAINT => paint(hwnd),
             wm::WM_ERASEBKGND => return LRESULT(1),
+            wm::WM_TIMER if wp.0 == EDGE_TIMER => {
+                if DRAG.get() {
+                    edge_scroll(hwnd);
+                }
+            }
             wm::WM_TIMER => {
-                if OPEN.get() {
+                // Đang tô chữ thì đợi, để các dòng không trôi dưới chuột.
+                if OPEN.get() && !DRAG.get() && BAR.get().is_none() {
                     refresh();
                 }
             }
@@ -772,6 +858,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             }
             wm::WM_CTLCOLOREDIT => return edit_colors(wp),
             wm::WM_MOUSEWHEEL => {
+                crate::snow::hush();
                 // Cộng dồn: một nấc chuột (120) = 2 dòng, touchpad gửi số nhỏ thì đi từ từ.
                 let total = WHEEL.get() + ((wp.0 >> 16) as u16 as i16) as i32;
                 let lines = total / 60;
@@ -781,24 +868,39 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     repaint();
                 }
             }
-            wm::WM_MOUSEMOVE if DRAG.get() => {
+            wm::WM_MOUSEMOVE if DRAG.get() || BAR.get().is_some() => {
                 let x = (lp.0 & 0xFFFF) as i16 as i32;
                 let y = (lp.0 >> 16 & 0xFFFF) as i16 as i32;
-                if let (Some((start, _)), Some(end)) = (SEL.get(), pos_at(hwnd, x, y)) {
-                    SEL.set(Some((start, end)));
-                    repaint();
+                match BAR.get() {
+                    Some(grab) => drag_bar(hwnd, y, grab),
+                    None => extend_selection(hwnd, x, y),
                 }
             }
             wm::WM_LBUTTONUP => {
-                DRAG.set(false);
                 let _ = km::ReleaseCapture();
+            }
+            wm::WM_CAPTURECHANGED => {
+                DRAG.set(false);
+                BAR.set(None);
+                let _ = wm::KillTimer(hwnd, EDGE_TIMER);
             }
             // Con trỏ chữ I trên vùng dòng log.
             wm::WM_SETCURSOR if wp.0 == hwnd.0 as usize => {
                 let mut p = windows::Win32::Foundation::POINT::default();
                 let _ = wm::GetCursorPos(&mut p);
                 let _ = gdi::ScreenToClient(hwnd, &mut p);
+                if scroll_bar(hwnd).is_some_and(|b| b.hit(p)) {
+                    super::set_hand_cursor();
+                    return LRESULT(1);
+                }
                 if p.y < (38.0 * scale_of(hwnd)) as i32 {
+                    let mut rc = RECT::default();
+                    let _ = wm::GetClientRect(hwnd, &mut rc);
+                    let (tabs, buttons) = header(hwnd, rc.right);
+                    if tabs.iter().chain(&buttons).any(|r| p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom) {
+                        super::set_hand_cursor();
+                        return LRESULT(1);
+                    }
                     return wm::DefWindowProcW(hwnd, msg, wp, lp);
                 }
                 wm::SetCursor(wm::LoadCursorW(None, wm::IDC_IBEAM).unwrap_or_default());
@@ -829,10 +931,16 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     repaint();
                 } else if hit(&buttons[2]) {
                     toggle();
+                } else if let Some(bar) = scroll_bar(hwnd).filter(|b| b.hit(POINT { x, y })) {
+                    let grab = bar.grab(y);
+                    km::SetCapture(hwnd);
+                    BAR.set(Some(grab));
+                    drag_bar(hwnd, y, grab);
                 } else if let Some(at) = pos_at(hwnd, x, y) {
                     let _ = km::SetFocus(hwnd);
                     km::SetCapture(hwnd);
                     DRAG.set(true);
+                    wm::SetTimer(hwnd, EDGE_TIMER, 40, None);
                     SEL.set(Some((at, at)));
                     repaint();
                 }

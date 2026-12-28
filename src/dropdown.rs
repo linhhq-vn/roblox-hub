@@ -47,6 +47,8 @@ thread_local! {
     static PICKED: Cell<Option<usize>> = const { Cell::new(None) };
     static DONE: Cell<bool> = const { Cell::new(false) };
     static HELD: Cell<bool> = const { Cell::new(false) };
+    /// Đang kéo thanh cuộn: chỗ nắm trên nút kéo.
+    static BAR: Cell<Option<i32>> = const { Cell::new(None) };
     static TRIGGER: Cell<RECT> = const { Cell::new(RECT { left: 0, top: 0, right: 0, bottom: 0 }) };
     /// Vừa đóng do nhấn chuột vào chính nút mở: cú nhấn đó không được mở lại.
     static SKIP: Cell<Option<(RECT, Instant)>> = const { Cell::new(None) };
@@ -115,7 +117,9 @@ fn text_width(window: HWND, text: &str) -> i32 {
 fn size(owner: HWND, items: &[Item]) -> (i32, i32) {
     let s = scale_of(owner);
     let widest = items.iter().map(|i| text_width(owner, &i.text)).max().unwrap_or(0);
-    let width = (widest + (52.0 * s) as i32).max((200.0 * s) as i32);
+    // Danh sách dài thì chừa thêm chỗ cho thanh cuộn.
+    let extra = if items.len() > ROWS { (10.0 * s) as i32 } else { 0 };
+    let width = (widest + (52.0 * s) as i32 + extra).max((200.0 * s) as i32);
     let lines = items.iter().filter(|i| i.separated).count() as i32;
     let height = items.len().min(ROWS) as i32 * row_height(s)
         + lines * padding(s) * 2
@@ -311,6 +315,7 @@ pub fn show(owner_view: HWND, button: RECT, trigger: RECT, items: Vec<Item>) -> 
 
         PICKED.set(None);
         DONE.set(false);
+        BAR.set(None);
         TRIGGER.set(trigger);
         let window = create(0, owner, items, x, y, wm::WINDOW_EX_STYLE(0))?;
         let _ = wm::ShowWindow(window, wm::SW_SHOW);
@@ -359,6 +364,7 @@ fn layout(hwnd: HWND) -> Vec<(usize, RECT)> {
         let _ = wm::GetClientRect(hwnd, &mut rc);
     }
     with(level_of(hwnd), |l| {
+        let gutter = if l.items.len() > ROWS { (10.0 * s) as i32 } else { 0 };
         let mut top = padding(s) + banner(s);
         let first = l.first;
         l.items
@@ -373,7 +379,7 @@ fn layout(hwnd: HWND) -> Vec<(usize, RECT)> {
                 let r = RECT {
                     left: padding(s),
                     top,
-                    right: rc.right - padding(s),
+                    right: rc.right - padding(s) - gutter,
                     bottom: top + row_height(s),
                 };
                 top = r.bottom;
@@ -429,22 +435,47 @@ fn draw(hdc: gdi::HDC, hwnd: HWND, rc: RECT) {
     if banner(s) > 0 {
         crate::decor::tray_menu_foot(hdc, rc, s, row_height(s));
     }
-    draw_scrollbar(hdc, level, rc, s);
+    if let Some(bar) = scroll_bar(level, rc, s) {
+        bar.draw(hdc);
+    }
 }
 
-/// Vạch cuộn mảnh bên phải, để biết danh sách còn mục phải lăn chuột mới thấy.
-fn draw_scrollbar(hdc: gdi::HDC, level: usize, rc: RECT, s: f32) {
+/// Thanh cuộn bên phải, chỉ có khi danh sách dài hơn số dòng hiện được.
+fn scroll_bar(level: usize, rc: RECT, s: f32) -> Option<ui::Bar> {
     let (len, first) = with(level, |l| (l.items.len() as i32, l.first as i32));
-    let rows = ROWS as i32;
-    if len <= rows {
-        return;
+    let (pad, row) = (padding(s), row_height(s));
+    let track = RECT {
+        left: rc.right - (9.0 * s) as i32,
+        top: rc.top + pad + banner(s),
+        right: rc.right - (3.0 * s) as i32,
+        bottom: rc.bottom - pad,
+    };
+    ui::Bar::new(track, len * row, ROWS as i32 * row, first * row, s)
+}
+
+fn bar_of(hwnd: HWND) -> Option<ui::Bar> {
+    let mut rc = RECT::default();
+    unsafe {
+        let _ = wm::GetClientRect(hwnd, &mut rc);
     }
-    let (pad, w) = (padding(s), (3.0 * s) as i32);
-    let track = rc.bottom - rc.top - 2 * pad;
-    let thumb = track * rows / len;
-    let top = rc.top + pad + (track - thumb) * first / (len - rows);
-    let bar = RECT { left: rc.right - w - 2, top, right: rc.right - 2, bottom: top + thumb };
-    ui::round_box(hdc, &bar, w, c_muted(), c_muted());
+    scroll_bar(level_of(hwnd), rc, scale_of(hwnd))
+}
+
+fn drag_bar(hwnd: HWND, y: i32, grab: i32) {
+    let Some(bar) = bar_of(hwnd) else {
+        return;
+    };
+    let level = level_of(hwnd);
+    if level == 0 {
+        close_sub();
+    }
+    let row = row_height(scale_of(hwnd)).max(1);
+    with(level, |l| {
+        let last = l.items.len().saturating_sub(ROWS);
+        l.first = (((bar.pos(y, grab) + row / 2) / row) as usize).min(last);
+        l.hover = None;
+    });
+    repaint(hwnd);
 }
 
 fn item_at(hwnd: HWND, lp: LPARAM) -> Option<usize> {
@@ -529,11 +560,36 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             }
             // MA_NOACTIVATE cho menu con.
             wm::WM_MOUSEACTIVATE if level == 1 => LRESULT(3),
+            wm::WM_LBUTTONDOWN => {
+                let p = POINT {
+                    x: (lp.0 & 0xFFFF) as i16 as i32,
+                    y: (lp.0 >> 16 & 0xFFFF) as i16 as i32,
+                };
+                if let Some(bar) = bar_of(hwnd).filter(|b| b.hit(p)) {
+                    let grab = bar.grab(p.y);
+                    km::SetCapture(hwnd);
+                    BAR.set(Some(grab));
+                    drag_bar(hwnd, p.y, grab);
+                }
+                LRESULT(0)
+            }
+            wm::WM_CAPTURECHANGED => {
+                BAR.set(None);
+                LRESULT(0)
+            }
+            wm::WM_SETCURSOR
+                if ui::hand_if(hwnd, wp.0, |p| {
+                    bar_of(hwnd).is_some_and(|b| b.hit(p)) || layout(hwnd).into_iter().any(|(i, r)| ui::inside(&r, p) && with(level, |l| l.items.get(i).is_some_and(|x| !x.disabled)))
+                }) => LRESULT(1),
             wm::WM_TIMER => {
                 check_outside();
                 LRESULT(0)
             }
             wm::WM_MOUSEMOVE => {
+                if let Some(grab) = BAR.get() {
+                    drag_bar(hwnd, (lp.0 >> 16 & 0xFFFF) as i16 as i32, grab);
+                    return LRESULT(0);
+                }
                 let now = item_at(hwnd, lp);
                 if with(level, |l| std::mem::replace(&mut l.hover, now)) != now {
                     // Rê sang mục khác của menu mẹ: đổi hoặc đóng menu con.
@@ -551,6 +607,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 LRESULT(0)
             }
             wm::WM_LBUTTONUP => {
+                if BAR.take().is_some() {
+                    let _ = km::ReleaseCapture();
+                    return LRESULT(0);
+                }
                 if let Some(i) = item_at(hwnd, lp) {
                     choose(level, i);
                 }

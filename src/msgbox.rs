@@ -224,6 +224,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         };
         match msg {
             wm::WM_ERASEBKGND => LRESULT(1),
+            wm::WM_SETCURSOR
+                if ui::hand_if(hwnd, wp.0, |p| {
+                    let mut rc = RECT::default();
+                    let _ = wm::GetClientRect(hwnd, &mut rc);
+                    buttons(&rc, scale_of(hwnd), (*ptr).ask).iter().any(|r| ui::inside(r, p))
+                }) => LRESULT(1),
             wm::WM_PAINT => {
                 ui::buffered(hwnd, |hdc, rc| with_full_fonts(|| paint(hdc, hwnd, rc, &*ptr)));
                 LRESULT(0)
