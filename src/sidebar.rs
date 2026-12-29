@@ -235,6 +235,8 @@ thread_local! {
     /// Thứ tự thẻ ngăn "Mở bằng Roblox" (PID). Chỉ nhớ trong lần chạy này.
     static OUTSIDE_ORDER: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
     static TICKS: Cell<u32> = const { Cell::new(0) };
+    /// Điểm bắt đầu danh sách; từ đây trở xuống do GPUI vẽ, panel GDI được khoét.
+    static GPUI_LIST_TOP: Cell<i32> = const { Cell::new(214) };
 }
 
 fn panel() -> HWND {
@@ -245,9 +247,88 @@ pub fn is_open() -> bool {
     OPEN.get()
 }
 
-pub fn repaint() {
+/// Mép trên danh sách tính từ panel; vùng phía dưới do GPUI đảm nhiệm.
+pub fn gpui_list_top() -> i32 {
+    GPUI_LIST_TOP.get()
+}
+
+/// Dữ liệu bất biến cho lớp GPUI. Được chụp ngoài render; đường dẫn ảnh chỉ
+/// chuyển sang bộ nạp ảnh GPUI, không đọc file trong vòng lặp dựng danh sách.
+#[derive(Clone, Default, PartialEq)]
+pub struct GpuiCard {
+    pub id: u64,
+    pub name: String,
+    pub avatar: Option<PathBuf>,
+    pub usage: String,
+    pub status: String,
+    pub game: String,
+}
+
+pub fn gpui_bounds(parent: HWND) -> [i32; 4] {
+    if !OPEN.get() {
+        return [0; 4];
+    }
     unsafe {
-        let _ = gdi::InvalidateRect(panel(), None, false);
+        let mut r = RECT::default();
+        if wm::GetWindowRect(panel(), &mut r).is_err() {
+            return [0; 4];
+        }
+        let mut p = POINT { x: r.left, y: r.top };
+        let _ = gdi::ScreenToClient(parent, &mut p);
+        [p.x, p.y, r.right - r.left, r.bottom - r.top]
+    }
+}
+
+pub fn gpui_cards() -> Vec<GpuiCard> {
+    if !OPEN.get() {
+        return Vec::new();
+    }
+    visible()
+        .into_iter()
+        .map(|account| {
+            let profile = PROFILES.with(|p| p.borrow().get(&account.id).cloned().unwrap_or_default());
+            let (mut status, _) = state_of(&account, &profile);
+            if let Some(slot) = slot_of(&account) {
+                status = format!("Slot {:02} · {status}", slot + 1);
+            }
+            let game = roblox_watch::game_of(account.id).unwrap_or_default();
+            GpuiCard {
+                id: account.id,
+                name: single::mask(&account.name),
+                avatar: profile.avatar.filter(|_| !single::anon()),
+                usage: usage_of(&account.name).unwrap_or_default(),
+                status,
+                game,
+            }
+        })
+        .collect()
+}
+
+pub fn repaint() {
+    if let Some(sheet) = VIEW.with(|view| view.borrow_mut().take()) {
+        unsafe { let _ = gdi::DeleteObject(sheet.bmp); }
+    }
+    unsafe {
+        let _ = gdi::RedrawWindow(
+            panel(),
+            None,
+            None,
+            gdi::RDW_INVALIDATE | gdi::RDW_UPDATENOW | gdi::RDW_ALLCHILDREN,
+        );
+    }
+}
+
+/// Chỉ đổi vị trí cuộn: dùng lại bitmap đã cache, không dựng lại toàn bộ card.
+fn repaint_cached() {
+    unsafe { let _ = gdi::InvalidateRect(panel(), None, false); }
+}
+
+/// Vẽ đồng bộ sau khi kết thúc kéo: tránh giữ lại khung cũ của thẻ ở vị trí nguồn.
+fn repaint_now() {
+    repaint();
+    unsafe {
+        let flags = gdi::RDW_INVALIDATE | gdi::RDW_UPDATENOW | gdi::RDW_ALLCHILDREN;
+        let _ = gdi::RedrawWindow(panel(), None, None, flags);
     }
 }
 
@@ -301,6 +382,21 @@ pub fn place(x: i32, y: i32, w: i32, h: i32) {
         if w > 0 {
             let _ = wm::MoveWindow(panel(), x, y, w, h, false);
             let s = scale_of(panel());
+            // Khoét phần danh sách khỏi panel Win32 để bề mặt GPUI phía sau lộ ra.
+            // Phần header và các ô nhập/nút phía trên vẫn do panel cũ quản lý.
+            let list_top = build(panel()).list_top.max(0).min(h);
+            GPUI_LIST_TOP.set(list_top);
+            // Giữ HWND panel nguyên chiều cao; không SetWindowRgn ở đây.
+            // GPUI sibling phải được đặt đúng full-client bounds và hiện rõ phía trên.
+            let khung = super::gpui_vo::khung();
+            let mut parent_rc = RECT::default();
+            let parent = wm::GetParent(panel()).unwrap_or_default();
+            let _ = wm::GetClientRect(parent, &mut parent_rc);
+            let _ = wm::SetWindowPos(
+                khung, HWND_TOP, 0, 0, parent_rc.right, parent_rc.bottom,
+                wm::SWP_NOACTIVATE | wm::SWP_SHOWWINDOW,
+            );
+            let _ = wm::ShowWindow(khung, wm::SW_SHOWNA);
             let frame = search_frame(s, w);
             let (pad, th) = ((10.0 * s) as i32, (18.0 * s) as i32);
             let edit = hwnd_of(EDIT.get());
@@ -360,7 +456,7 @@ pub fn reload() {
 /// Báo ở khay khi một acc vừa chuyển sang trạng thái xấu.
 fn alert(id: u64, what: &str) {
     if let Some(a) = accounts::list().into_iter().find(|a| a.id == id) {
-        let main = unsafe { wm::GetParent(panel()) }.unwrap_or_default();
+        let main = super::gpui_vo::vo();
         tray::notify(main, &format!("{}: {what}", a.name));
     }
 }
@@ -434,13 +530,9 @@ fn visible() -> Vec<accounts::Account> {
         let n = note_of(a.id);
         matches(&search, &[&a.name, &n.group, &n.note])
     });
-    let order = ORDER.with(|o| o.borrow().clone());
-    list.sort_by_cached_key(|a| {
-        let g = note_of(a.id).group;
-        // Tài khoản chưa từng kéo thả đứng sau, giữ thứ tự thêm vào.
-        let at = order.iter().position(|id| *id == a.id).unwrap_or(usize::MAX);
-        (g.is_empty(), g, at)
-    });
+    let order = keep_order();
+    // Chỉ xếp theo thứ tự đã nhớ: sửa nhóm, ghi chú, đăng nhập lại không làm thẻ đổi chỗ.
+    list.sort_by_cached_key(|a| order.iter().position(|id| *id == a.id).unwrap_or(usize::MAX));
     list
 }
 
@@ -481,6 +573,32 @@ fn load_order_ids() -> Vec<u64> {
         .lines()
         .filter_map(|l| l.parse().ok())
         .collect()
+}
+
+/// Nhớ chỗ của mọi tài khoản. Lần đầu giữ thứ tự đang có; tài khoản thêm sau lên đầu.
+fn keep_order() -> Vec<u64> {
+    thread_local!(static SEEDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    let mut order = ORDER.with(|o| o.borrow().clone());
+    let all = LIST.with(|l| l.borrow().clone());
+    let new: Vec<u64> = all.iter().map(|a| a.id).filter(|id| !order.contains(id)).collect();
+    if all.is_empty() {
+        return order;
+    }
+    let first = !SEEDED.replace(true);
+    if new.is_empty() {
+        return order;
+    }
+    if first {
+        order.extend(new);
+    } else {
+        order.splice(0..0, new);
+    }
+    ORDER.with(|o| *o.borrow_mut() = order.clone());
+    if let Some(path) = order_path() {
+        let text: Vec<String> = order.iter().map(u64::to_string).collect();
+        let _ = std::fs::write(path, text.join("\n"));
+    }
+    order
 }
 
 fn drop_card(from: u64, to: u64, merge: bool) {
@@ -622,13 +740,21 @@ fn compose(hdc: gdi::HDC, rc: RECT, sheet: &Sheet, lift: Option<&Lift>) {
                     at = first + (*slot * sheet.pitch as f32) as i32;
                 }
             }
-            let _ = gdi::BitBlt(hdc, sheet.pad, at - scroll, w, h, from, sheet.pad, y, gdi::SRCCOPY);
+            let screen_y = at - scroll;
+            if screen_y + h <= sheet.list_top || screen_y >= rc.bottom {
+                continue;
+            }
+            let _ = gdi::BitBlt(hdc, sheet.pad, screen_y, w, h, from, sheet.pad, y, gdi::SRCCOPY);
             if !outside && lift.is_some_and(|l| l.merge == Some(id)) {
                 merge = Some(at - scroll);
             }
         }
         for &y in &sheet.heads {
-            let _ = gdi::BitBlt(hdc, 0, y - scroll, sheet.size.0, sheet.head_h, from, 0, y, gdi::SRCCOPY);
+            let screen_y = y - scroll;
+            if screen_y + sheet.head_h <= sheet.list_top || screen_y >= rc.bottom {
+                continue;
+            }
+            let _ = gdi::BitBlt(hdc, 0, screen_y, sheet.size.0, sheet.head_h, from, 0, y, gdi::SRCCOPY);
         }
         if let Some(top) = merge {
             let region = gdi::CreateRoundRectRgn(sheet.pad, top, sheet.pad + w + 1, top + h + 1, round, round);
@@ -676,8 +802,15 @@ fn ensure_view(hwnd: HWND) {
 fn drag_bar(hwnd: HWND, y: i32, grab: i32) {
     if let Some(bar) = scroll_bar(hwnd) {
         ensure_view(hwnd);
-        SCROLL.set(bar.pos(y, grab));
-        repaint();
+        let to = bar.pos(y, grab);
+        if to != SCROLL.get() {
+            SCROLL.set(to);
+            repaint_cached();
+            // Vẽ ngay: chuột di liên tục thì WM_PAINT bị xếp sau, kéo sẽ khựng.
+            unsafe {
+                let _ = gdi::UpdateWindow(hwnd);
+            }
+        }
     }
 }
 
@@ -685,7 +818,7 @@ fn end_bar(hwnd: HWND) {
     if BAR.take().is_some() {
         unsafe {
             let _ = km::ReleaseCapture();
-            wm::SetTimer(hwnd, VIEW_TIMER, 400, None);
+            wm::SetTimer(hwnd, VIEW_TIMER, 1500, None);
         }
     }
 }
@@ -777,7 +910,7 @@ fn lift(hwnd: HWND, id: u64, outside: bool, down: POINT) {
         wm::CreateWindowExW(
             wm::WS_EX_LAYERED | wm::WS_EX_TRANSPARENT | wm::WS_EX_NOACTIVATE | wm::WS_EX_TOOLWINDOW | wm::WS_EX_TOPMOST,
             w!("STATIC"), PCWSTR::null(), wm::WS_POPUP, 0, 0, 0, 0,
-            wm::GetParent(hwnd).unwrap_or_default(), None, None, None,
+            super::gpui_vo::vo(), None, None, None,
         )
     }) else {
         unsafe {
@@ -897,7 +1030,10 @@ fn lift_end(hwnd: HWND, commit: bool) {
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
         let _ = gdi::DeleteObject(l.image);
         let _ = gdi::DeleteObject(l.sheet.bmp);
-        let _ = wm::DestroyWindow(hwnd_of(l.window));
+        // Ẩn ngay lớp ảnh nổi trước khi hủy để DWM không giữ khung kéo cũ.
+        let ghost = hwnd_of(l.window);
+        let _ = wm::ShowWindow(ghost, wm::SW_HIDE);
+        let _ = wm::DestroyWindow(ghost);
     }
     if commit && l.outside {
         let ids: Vec<u64> = section(&build(hwnd), true).iter().map(|c| c.1).collect();
@@ -914,7 +1050,7 @@ fn lift_end(hwnd: HWND, commit: bool) {
             }
         }
     }
-    repaint();
+    repaint_now();
 }
 
 /// Menu chuột phải của một thẻ tài khoản.
@@ -940,7 +1076,7 @@ fn card_menu(hwnd: HWND, id: u64, p: POINT) {
         4 => run(Action::Fps(id)),
         5 => run(Action::Delete(id)),
         n if n >= 1000 => {
-            let main = unsafe { wm::GetParent(hwnd) }.unwrap_or_default();
+            let main = super::gpui_vo::vo();
             assign_group(main, &a, &all, n - 1000);
             repaint();
         }
@@ -1149,6 +1285,23 @@ fn rect(l: i32, t: i32, w: i32, h: i32) -> RECT {
     }
 }
 
+/// Thêm nút vào hàng thao tác của thẻ. Các nút được xếp tuần tự theo chiều ngang,
+/// thay vì neo riêng lẻ vào hai mép (cách cũ làm Join đè lên Sửa ở Sidebar 380 px).
+fn card_button(
+    buttons: &mut Vec<(RECT, Action, &'static str)>,
+    x: &mut i32,
+    y: i32,
+    width: f32,
+    height: i32,
+    scale: f32,
+    action: Action,
+    label: &'static str,
+) {
+    let w = (width * scale).round() as i32;
+    buttons.push((rect(*x, y, w, height), action, label));
+    *x += w + (4.0 * scale).round() as i32;
+}
+
 /// Toàn bộ vị trí nút, dùng chung cho vẽ và bấm.
 struct Layout {
     s: f32,
@@ -1255,39 +1408,39 @@ fn build(hwnd: HWND) -> Layout {
         let profile = PROFILES.with(|p| p.borrow().get(&a.id).cloned().unwrap_or_default());
         // Thẻ cuộn khuất dưới các nút phía trên thì không bấm được.
         if top + px(20.0) >= list_top {
-            let delete = rect(card.right - px(52.0), top + px(button_y), px(44.0), px(button_h));
             let by = top + px(button_y);
-            let x = card.left + px(68.0);
-            if profile.expired {
-                buttons.push((rect(x, by, px(48.0), px(button_h)), Action::Disabled, labels::t("/sidebar/mo")));
-                buttons.push((
-                    rect(x + px(52.0), by, px(108.0), px(button_h)),
-                    Action::Login,
-                    labels::t("/sidebar/dang_nhap_lai"),
-                ));
+            let mut bx = card.left + px(68.0);
+            let pending = lag::pending(&a.name) || super::account_pending(&a.name);
+            if pending {
+                card_button(&mut buttons, &mut bx, by, 72.0, px(button_h), s, Action::Disabled, labels::t("/sidebar/dang_mo"));
+                if has_hub_window(&a.name) {
+                    card_button(&mut buttons, &mut bx, by, 42.0, px(button_h), s, Action::CloseOne(a.id), labels::t("/sidebar/dong"));
+                }
+            } else if profile.expired {
+                card_button(&mut buttons, &mut bx, by, 44.0, px(button_h), s, Action::Disabled, labels::t("/sidebar/mo"));
+                card_button(&mut buttons, &mut bx, by, 80.0, px(button_h), s, Action::Login, labels::t("/sidebar/dang_nhap_lai"));
             } else if RUNNING.with(|r| r.borrow().contains(&a.name)) {
                 let (action, label) = if server_of(a.id).is_some() {
                     (Action::CopyJob(a.id), labels::t("/sidebar/lay_job"))
                 } else {
                     (Action::Disabled, labels::t("/sidebar/dang_mo"))
                 };
-                buttons.push((rect(x, by, px(84.0), px(button_h)), action, label));
+                card_button(&mut buttons, &mut bx, by, 72.0, px(button_h), s, action, label);
                 // Chỉ cửa sổ do hub mở; cửa sổ mở bằng Roblox có nút Đóng ở ngăn dưới.
                 if has_hub_window(&a.name) {
-                    buttons.push((rect(x + px(92.0), by, px(56.0), px(button_h)), Action::CloseOne(a.id), labels::t("/sidebar/dong")));
+                    card_button(&mut buttons, &mut bx, by, 42.0, px(button_h), s, Action::CloseOne(a.id), labels::t("/sidebar/dong"));
                 }
                 if !profile.blocked && can_join(a.id) {
-                    buttons.push((rect(x + px(154.0), by, px(52.0), px(button_h)), Action::Join(a.id), labels::t("/sidebar/join")));
+                    card_button(&mut buttons, &mut bx, by, 42.0, px(button_h), s, Action::Join(a.id), labels::t("/sidebar/join"));
                 }
             } else {
-                buttons.push((rect(x, by, px(60.0), px(button_h)), Action::Launch(a.id), labels::t("/sidebar/mo")));
+                card_button(&mut buttons, &mut bx, by, 44.0, px(button_h), s, Action::Launch(a.id), labels::t("/sidebar/mo"));
                 if !profile.blocked && join_target().is_some() {
-                    buttons.push((rect(x + px(68.0), by, px(60.0), px(button_h)), Action::Join(a.id), labels::t("/sidebar/join")));
+                    card_button(&mut buttons, &mut bx, by, 44.0, px(button_h), s, Action::Join(a.id), labels::t("/sidebar/join"));
                 }
             }
-            let edit = rect(card.right - px(104.0), by, px(44.0), px(button_h));
-            buttons.push((edit, Action::Edit(a.id), labels::t("/sidebar/sua")));
-            buttons.push((delete, Action::Delete(a.id), labels::t("/sidebar/xoa")));
+            card_button(&mut buttons, &mut bx, by, 40.0, px(button_h), s, Action::Edit(a.id), labels::t("/sidebar/sua"));
+            card_button(&mut buttons, &mut bx, by, 40.0, px(button_h), s, Action::Delete(a.id), labels::t("/sidebar/xoa"));
             buttons.push((fps_frame(card, s), Action::Fps(a.id), ""));
         }
         cards.push((card, a, profile));
@@ -2099,7 +2252,7 @@ pub fn can_launch(id: u64) -> bool {
 }
 
 fn run(action: Action) {
-    let main = unsafe { wm::GetParent(panel()) }.unwrap_or_default();
+    let main = super::gpui_vo::vo();
     let find = |id| LIST.with(|l| l.borrow().iter().find(|a| a.id == id).cloned());
     match action {
         Action::Disabled => {}
@@ -2176,6 +2329,10 @@ fn run(action: Action) {
         }
         Action::Join(id) => {
             if let (Some(a), Some(target)) = (find(id), join_target()) {
+                if lag::pending(&a.name) || account_pending(&a.name) {
+                    status(format!("{} đang được mở hoặc đang chờ, không gửi Join lần nữa", a.name));
+                    return;
+                }
                 if !open_accounts().contains(&a.name) {
                     start_accounts_at(vec![a], Some(target));
                     return;
@@ -2312,10 +2469,19 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     });
                 } else {
                     super::do_lag::do_viec("ve_khung_tai_khoan", || {
-                        ui::buffered(hwnd, |hdc, rc| {
-                            draw(hdc, hwnd, rc);
-                            draw_bar(hwnd, hdc);
-                        });
+                        ensure_view(hwnd);
+                        let cached = VIEW.with(|view| view.borrow().as_ref().map(|sheet| {
+                            ui::buffered_plain(hwnd, |hdc, rc| {
+                                compose(hdc, rc, sheet, None);
+                                draw_bar(hwnd, hdc);
+                            });
+                        }).is_some());
+                        if !cached {
+                            ui::buffered(hwnd, |hdc, rc| {
+                                draw(hdc, hwnd, rc);
+                                draw_bar(hwnd, hdc);
+                            });
+                        }
                     });
                 }
                 LRESULT(0)
@@ -2463,12 +2629,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 let held = LIFT.with(|l| l.borrow().as_ref().map(|l| (l.sheet.content, l.sheet.list_top)));
                 let (content, list_top) = held.unwrap_or_else(|| {
                     ensure_view(hwnd);
-                    wm::SetTimer(hwnd, VIEW_TIMER, 400, None);
+                    wm::SetTimer(hwnd, VIEW_TIMER, 1500, None);
                     VIEW.with(|v| v.borrow().as_ref().map_or((0, 0), |s| (s.content, s.list_top)))
                 });
                 let max = (content - (rc.bottom - list_top)).max(0);
                 SCROLL.set((SCROLL.get() - delta / 2).clamp(0, max));
-                repaint();
+                repaint_cached();
                 LRESULT(0)
             }
             wm::WM_TIMER if wp.0 == VIEW_TIMER => {
@@ -2487,7 +2653,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 super::do_lag::do_viec("perf", perf::tick);
                 super::do_lag::do_viec("remote", remote::tick);
                 super::do_lag::do_viec("extra", || {
-                    extra::tick(wm::GetParent(hwnd).unwrap_or_default());
+                    extra::tick(super::gpui_vo::vo());
                 });
                 if OPEN.get() {
                     repaint();
@@ -2507,3 +2673,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         }
     }
 }
+
+
+
+

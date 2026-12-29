@@ -39,7 +39,7 @@ pub fn field(item: &'static Value, key: &str) -> &'static str {
 fn ui_json_is_complete() {
     assert_eq!(list("/cai_dat/trang").len(), 5);
     assert_eq!(list("/cai_dat/chung").len(), 8);
-    assert_eq!(list("/menu_them").len(), 10);
+    assert_eq!(list("/menu_them").len(), 11);
     assert_eq!(t("/sidebar/mo"), "Mở");
     for path in [
         "/thanh_tren/cao", "/thanh_tren/le_doc", "/thanh_tren/o_id_game", "/thanh_tren/cach_nut",

@@ -22,22 +22,36 @@ pub fn mark(main: HWND) {
     }
 }
 
+/// Cửa sổ của hub đang chạy: bản GPUI nhận ra qua số phiên bản đã gắn, bản cũ qua tên lớp.
+fn find_hub() -> Option<HWND> {
+    unsafe {
+        let mut after = HWND::default();
+        while let Ok(w) = wm::FindWindowExW(HWND::default(), after, w!("Zed::Window"), PCWSTR::null()) {
+            if !wm::GetPropW(w, PROP).is_invalid() {
+                return Some(w);
+            }
+            after = w;
+        }
+        wm::FindWindowW(w!("RobloxHubMain"), PCWSTR::null()).ok()
+    }
+}
+
 /// false = đã có hub lo việc này, tiến trình hiện tại phải thoát.
 pub fn claim() -> bool {
     unsafe {
         // Giữ suốt đời tiến trình; Windows tự đóng khi thoát.
         let _mutex = th::CreateMutexW(None, false, w!("RobloxHubSingle"));
         let another = GetLastError() == ERROR_ALREADY_EXISTS;
-        let mut found = wm::FindWindowW(w!("RobloxHubMain"), PCWSTR::null());
+        let mut found = find_hub();
         // Hai bản mở gần như cùng lúc: chờ bản kia tạo xong cửa sổ.
-        for _ in 0..20 {
-            if found.is_ok() || !another {
+        for _ in 0..50 {
+            if found.is_some() || !another {
                 break;
             }
             std::thread::sleep(Duration::from_millis(100));
-            found = wm::FindWindowW(w!("RobloxHubMain"), PCWSTR::null());
+            found = find_hub();
         }
-        let Ok(old) = found else {
+        let Some(old) = found else {
             return true;
         };
         let theirs = wm::GetPropW(old, PROP).0 as usize;

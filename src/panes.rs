@@ -40,7 +40,7 @@ pub fn maxed_slot(st: &HubState) -> Option<usize> {
 fn set(st: &mut HubState, raw: isize) {
     let staged = VM_WIN.get();
     if staged != 0 {
-        vm_place(staged, false);
+        vm_park(staged);
     }
     vm_reset();
     MAXED.set(raw);

@@ -476,7 +476,7 @@ fn end(apply: bool) {
         // Vẽ xong các ô thật rồi mới cất tấm phủ, để không chớp. Phải làm sau khi with_state
         // đã trả khóa: vẽ lúc còn khóa thì nút và ô không đọc được dữ liệu, ra trống trơn.
         if let Some(windows) = with_state_ref(|st| {
-            std::iter::once(st.main).chain(st.slots.iter().copied()).collect::<Vec<HWND>>()
+            std::iter::once(super::gpui_vo::khung()).chain(st.slots.iter().copied()).collect::<Vec<HWND>>()
         }) {
             for h in windows {
                 unsafe {

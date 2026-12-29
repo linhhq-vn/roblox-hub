@@ -98,9 +98,6 @@ fn hovered() -> Option<isize> {
     if VM_ACTIVE.get() {
         return Some(VM_WIN.get());
     }
-    if VM_GAP.get().is_some() {
-        return None;
-    }
     let mut pt = POINT::default();
     unsafe {
         if GetCursorPos(&mut pt).is_err() {

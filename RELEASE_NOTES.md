@@ -7,6 +7,12 @@
 >
 > - 🖥️ Windows 10 và Windows 11 (64-bit) trở lên. Không hỗ trợ Windows 7, 8, 8.1 hay Windows 32-bit.
 > - 📱 Android 6.0 (API 23) trở lên.
+>
+> **Phạm vi bản phát hành**
+>
+> - Nội dung dưới đây mô tả những gì có trong mã nguồn của ZIP phát hành được đối chiếu.
+> - Bản ZIP này chưa bao gồm phần chuyển giao giao diện sang GPUI đang có trong thư mục phát triển `D:\RobloxHub` (`src/gpui_vo.rs`, `src/thanh.rs` và các dependency GPUI).
+> - Phần GPUI trên máy phát triển không được xem là tính năng đã phát hành hoặc đã kiểm thử trong bản ZIP này.
 
 ### 🎮 Quản lý cửa sổ Roblox
 

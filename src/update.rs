@@ -82,7 +82,7 @@ pub fn tick(main: HWND) {
         log_event(&text);
         tray::notify(main, &text);
         unsafe {
-            let _ = InvalidateRect(main, None, false);
+            let _ = InvalidateRect(super::gpui_vo::khung(), None, false);
         }
     }
 }

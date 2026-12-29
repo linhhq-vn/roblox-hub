@@ -158,7 +158,7 @@ pub fn start(main: HWND) {
     SNOW_ON.set(ini_get("tuyet").as_deref() != Some("0"));
     LIGHTS_ON.set(ini_get("den_noel").as_deref() != Some("0"));
     SEASON.set(season::now());
-    ui::set_window_icon(main);
+    ui::set_window_icon(super::gpui_vo::vo());
     unsafe {
         wm::SetTimer(HWND::default(), 0, TICK_MS, Some(tick));
     }
@@ -897,17 +897,17 @@ fn nhip() {
     if now % 128 == 0 && SEASON.get() != season::now() {
         SEASON.set(season::now());
         // Sang mùa khi hub đang mở: đổi luôn logo, kể cả lúc đang ẩn dưới khay.
-        ui::set_window_icon(main);
-        super::tray::refresh_icon(main);
+        ui::set_window_icon(super::gpui_vo::vo());
+        super::tray::refresh_icon(super::gpui_vo::vo());
         repaint();
     }
     // Trước khi thoát sớm, để hình được ẩn khi hub thu nhỏ hay hết mùa.
     // Dò cửa sổ che hình góc khá tốn, 5 lần mỗi giây là đủ.
     if now % 5 == 0 {
-        super::decor::sync_game_corners(main);
+        super::decor::sync_game_corners(super::gpui_vo::vo());
     }
     unsafe {
-        if !festive() || !wm::IsWindowVisible(main).as_bool() || wm::IsIconic(main).as_bool() {
+        if !festive() || !wm::IsWindowVisible(main).as_bool() || wm::IsIconic(super::gpui_vo::vo()).as_bool() {
             return;
         }
         // Đèn đổi sáng: cửa sổ chính chỉ cần vẽ lại dải dưới thanh trên.

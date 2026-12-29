@@ -712,10 +712,13 @@ fn show_corner(window: HWND, name: &str, w: i32, x: i32, y: i32) -> bool {
     unsafe {
         let source = gdi::CreateCompatibleDC(None);
         let old = gdi::SelectObject(source, sprite.bitmap);
-        let done = wm::UpdateLayeredWindow(
+        // Cập nhật bitmap layered nhưng giữ nguyên vị trí/visibility hiện tại.
+        // Sau đó chỉ dời HWND bằng SetWindowPos; tuyệt đối không hide/show sprite
+        // đang hiển thị mỗi lần layout thay đổi do Sidebar hoặc Nhật ký.
+        let updated = wm::UpdateLayeredWindow(
             window,
             None,
-            Some(&POINT { x, y }),
+            None,
             Some(&SIZE { cx: sprite.w, cy: sprite.h }),
             source,
             Some(&POINT::default()),
@@ -727,8 +730,20 @@ fn show_corner(window: HWND, name: &str, w: i32, x: i32, y: i32) -> bool {
         gdi::SelectObject(source, old);
         let _ = gdi::DeleteDC(source);
         let _ = gdi::DeleteObject(sprite.bitmap);
-        let _ = wm::ShowWindow(window, wm::SW_SHOWNOACTIVATE);
-        done
+        let moved = wm::SetWindowPos(
+            window,
+            None,
+            x,
+            y,
+            sprite.w,
+            sprite.h,
+            wm::SWP_NOACTIVATE | wm::SWP_NOZORDER | wm::SWP_NOREDRAW,
+        ).is_ok();
+        if !wm::IsWindowVisible(window).as_bool() {
+            let _ = wm::ShowWindow(window, wm::SW_SHOWNOACTIVATE);
+        }
+        let _ = gdi::GdiFlush();
+        updated && moved
     }
 }
 
@@ -809,8 +824,12 @@ pub fn sync_game_corners(main: HWND) {
             }
             let Some(corner) = corners.get_mut(&key) else { continue };
             let window = HWND(corner.window as *mut std::ffi::c_void);
-            if corner.shown != Some((name, w, x, y)) && show_corner(window, name, w, x, y) {
-                corner.shown = Some((name, w, x, y));
+            if corner.shown != Some((name, w, x, y)) {
+                // Giữ sprite đang hiện; cập nhật bitmap và dời HWND tại chỗ.
+                // Chỉ ShowWindow bên trong show_corner khi sprite thực sự đang ẩn.
+                if show_corner(window, name, w, x, y) {
+                    corner.shown = Some((name, w, x, y));
+                }
             }
             if let Some(game) = docked {
                 keep_above(window, game);

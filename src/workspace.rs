@@ -189,7 +189,7 @@ pub fn open(name: &str) {
     // Trả chuột ảo trước khi đổi ô.
     let staged = VM_WIN.get();
     if staged != 0 {
-        vm_place(staged, false);
+        vm_park(staged);
     }
     vm_reset();
     panes::clear();

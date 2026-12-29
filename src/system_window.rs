@@ -1,6 +1,7 @@
 // src/system_window.rs — ô ID game trên thanh công cụ và khung Nhật ký ở đáy hub.
 use super::*;
 use std::cell::Cell;
+use std::sync::Arc;
 use windows::Win32::Graphics::Gdi as gdi;
 use windows::Win32::UI::WindowsAndMessaging as wm;
 
@@ -28,6 +29,8 @@ thread_local! {
     static SCROLL: Cell<usize> = const { Cell::new(0) };
     static CLEARED: Cell<usize> = const { Cell::new(0) };
     static TEXT: RefCell<String> = const { RefCell::new(String::new()) };
+    static LOG_GENERATION: Cell<u64> = const { Cell::new(0) };
+    static LOG_CACHE: RefCell<Option<(u64, String, usize, usize, bool, Arc<Vec<String>>)>> = const { RefCell::new(None) };
     static FRAME: Cell<(i32, i32, i32, i32)> = const { Cell::new((0, 0, 0, 0)) };
     static SEARCH: Cell<isize> = const { Cell::new(0) };
     static JOB: Cell<isize> = const { Cell::new(0) };
@@ -97,7 +100,12 @@ pub fn set_game(place: &str) {
 pub fn retheme() {
     for h in [PANEL.get(), GAME.get(), FILTER.get(), SEARCH.get(), JOB.get()] {
         unsafe {
-            let _ = gdi::InvalidateRect(hwnd_of(h), None, true);
+            let _ = gdi::RedrawWindow(
+                hwnd_of(h),
+                None,
+                None,
+                gdi::RDW_INVALIDATE | gdi::RDW_UPDATENOW | gdi::RDW_ALLCHILDREN,
+            );
         }
     }
 }
@@ -547,10 +555,22 @@ pub fn place_panel(x: i32, y: i32, w: i32, h: i32) {
     unsafe {
         let panel = hwnd_of(PANEL.get());
         if OPEN.get() {
-            let _ = wm::MoveWindow(panel, x, y, w, h, true);
-            let _ = wm::ShowWindow(panel, wm::SW_SHOWNA);
+            let _ = wm::SetWindowPos(
+                panel,
+                wm::HWND_TOP,
+                x,
+                y,
+                w,
+                h,
+                wm::SWP_NOACTIVATE | wm::SWP_NOOWNERZORDER | wm::SWP_SHOWWINDOW,
+            );
             refresh();
-            let _ = gdi::InvalidateRect(panel, None, false);
+            let _ = gdi::RedrawWindow(
+                panel,
+                None,
+                None,
+                gdi::RDW_INVALIDATE | gdi::RDW_UPDATENOW | gdi::RDW_ALLCHILDREN,
+            );
         } else {
             let _ = wm::ShowWindow(panel, wm::SW_HIDE);
         }
@@ -581,6 +601,7 @@ fn refresh() {
             CLEARED.set(0);
         }
         TEXT.with(|t| *t.borrow_mut() = text);
+        LOG_GENERATION.set(LOG_GENERATION.get().wrapping_add(1));
         repaint();
     }
 }
@@ -614,8 +635,32 @@ fn level(line: &str) -> usize {
     }
 }
 
-fn visible_lines() -> Vec<String> {
-    super::single::mask_all(raw_lines())
+fn visible_lines() -> Arc<Vec<String>> {
+    let needle = window_text(FILTER.get()).to_lowercase();
+    let tab = TAB.get();
+    let cleared = CLEARED.get();
+    let generation = LOG_GENERATION.get();
+    let anon = super::single::anon();
+    if let Some(cached) = LOG_CACHE.with(|cache| {
+        cache.borrow().as_ref().and_then(|(g, n, t, c, a, lines)| {
+            (*g == generation && *n == needle && *t == tab && *c == cleared && *a == anon)
+                .then(|| lines.clone())
+        })
+    }) {
+        return cached;
+    }
+    let lines = TEXT.with(|text| {
+        text.borrow().lines().skip(cleared)
+            .filter(|line| if tab == 0 { level(line) != 4 } else { level(line) == tab })
+            .filter(|line| line.to_lowercase().contains(&needle))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    });
+    let lines = Arc::new(super::single::mask_all(lines));
+    LOG_CACHE.with(|cache| {
+        *cache.borrow_mut() = Some((generation, needle, tab, cleared, anon, lines.clone()));
+    });
+    lines
 }
 
 fn raw_lines() -> Vec<String> {
@@ -848,6 +893,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     px(18),
                     true,
                 );
+                let _ = gdi::RedrawWindow(
+                    hwnd,
+                    None,
+                    None,
+                    gdi::RDW_INVALIDATE | gdi::RDW_UPDATENOW | gdi::RDW_ALLCHILDREN,
+                );
             }
             // EN_CHANGE của ô lọc
             wm::WM_COMMAND if wp.0 & 0xFFFF == ID_FILTER && wp.0 >> 16 == 0x300 => {
@@ -928,6 +979,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     // Chỉ xóa khỏi khung đang xem, file log vẫn giữ nguyên.
                     SEL.set(None);
                     CLEARED.set(TEXT.with(|t| t.borrow().lines().count()));
+                    LOG_GENERATION.set(LOG_GENERATION.get().wrapping_add(1));
                     repaint();
                 } else if hit(&buttons[2]) {
                     toggle();

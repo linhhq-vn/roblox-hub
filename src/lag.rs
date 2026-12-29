@@ -323,6 +323,12 @@ fn busy() -> bool {
     CURRENT.with(|c| c.borrow().is_some()) || QUEUE.with(|q| !q.borrow().is_empty())
 }
 
+/// Tài khoản đang được mở hoặc đang nằm trong hàng chờ mở.
+pub fn pending(name: &str) -> bool {
+    CURRENT.with(|c| c.borrow().as_ref().is_some_and(|c| c.name == name))
+        || QUEUE.with(|q| q.borrow().iter().any(|(a, _)| a.name == name))
+}
+
 fn unix_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

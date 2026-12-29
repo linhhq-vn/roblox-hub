@@ -156,21 +156,40 @@ impl Guess {
     fn update(&mut self, running: &HashSet<u32>, hub: &std::collections::BTreeMap<u32, String>, now: Option<Login>) {
         let outside: Vec<u32> = running.iter().copied().filter(|p| !hub.contains_key(p)).collect();
         self.names.retain(|p, _| outside.contains(p));
+        if now.is_none() {
+            self.names.clear();
+        }
         // Tên trùng acc hub đang mở: nhiều khả năng file do lần mở đó ghi.
         let from_hub = now.as_ref().is_some_and(|l| {
             hub.iter().any(|(p, n)| running.contains(p) && n.eq_ignore_ascii_case(&l.name))
         });
-        // Chỉ tính là đổi tài khoản khi tên đổi.
-        let changed = self.started && now.as_ref().map(|l| &l.name) != self.last.as_ref().map(|l| &l.name);
-        if changed && !from_hub {
-            // Đổi tài khoản: chỉ biết là cửa sổ nào khi có đúng một cửa sổ ngoài.
-            self.names.clear();
-            if let ([pid], Some(login)) = (outside.as_slice(), &now) {
-                self.names.insert(*pid, login.clone());
-            }
-        } else if let Some(login) = now.as_ref().filter(|_| !from_hub && (self.started || outside.len() == 1)) {
-            for &pid in outside.iter().filter(|p| !self.known.contains(p)) {
-                self.names.insert(pid, login.clone());
+        // PID mới là cửa sổ Roblox vừa được mở trong vòng quan sát này.
+        // Có thể đã có nhiều cửa sổ ngoài hub; chỉ cần đúng một PID mới là đủ
+        // để gắn tài khoản cuối cùng vừa đăng nhập mà không đoán nhầm cửa sổ cũ.
+        let fresh: Vec<u32> = outside.iter().copied().filter(|p| !self.known.contains(p)).collect();
+        // Chỉ tính là đổi tài khoản khi tên hoặc UserId đổi.
+        let changed = self.started
+            && now.as_ref().map(|l| (&l.uid, &l.name))
+                != self.last.as_ref().map(|l| (&l.uid, &l.name));
+        // Một PID mới ngoài HUB vẫn là cửa sổ mới, kể cả tài khoản hiện tại
+        // trùng với một tài khoản khác đang mở trong hub. PID do hub mở đã được
+        // ghi vào HUB ngay lúc spawn nên không cần chặn theo tên toàn cục.
+        if !from_hub || fresh.len() == 1 {
+            if let Some(login) = now.as_ref() {
+                let target = match fresh.as_slice() {
+                    // PID mới xuất hiện là cửa sổ vừa được mở. Dùng phiên đăng nhập
+                    // hiện tại kể cả khi appStorage.json không đổi (cùng tài khoản).
+                    [pid] => Some(*pid),
+                    // Chỉ gán lại PID cũ khi có thay đổi tài khoản rõ ràng và
+                    // chỉ còn đúng một cửa sổ ngoài hub.
+                    [] if changed && outside.len() == 1 => outside.first().copied(),
+                    // Khi hub khởi động, có thể nhận một cửa sổ đã mở sẵn.
+                    [] if !self.started && outside.len() == 1 => outside.first().copied(),
+                    _ => None,
+                };
+                if let Some(pid) = target {
+                    self.names.insert(pid, login.clone());
+                }
             }
         }
         self.known = running.clone();
@@ -201,6 +220,37 @@ fn guesses_window_owner() {
     // Đóng bớt một cửa sổ không làm cửa sổ còn lại nhận tên trong file.
     g.update(&pids(&[2]), &none, login("b"));
     assert!(g.names.is_empty());
+
+    // Có hai cửa sổ ngoài đã chạy; PID thứ ba xuất hiện cùng lần đổi tài khoản.
+    // Chỉ gắn tài khoản mới vào PID mới, không gán lại hai cửa sổ cũ.
+    let mut g = Guess::default();
+    g.update(&pids(&[2, 3]), &none, login("b"));
+    g.update(&pids(&[2, 3, 4]), &none, login("c"));
+    assert_eq!(g.names.get(&4).map(|l| l.name.as_str()), Some("c"));
+    assert!(!g.names.contains_key(&2) && !g.names.contains_key(&3));
+
+    // Giữ nguyên tên đã nhận diện khi mở thêm cửa sổ thứ ba.
+    let mut g = Guess::default();
+    g.update(&pids(&[2]), &none, login("b"));
+    g.update(&pids(&[2, 3]), &none, login("c"));
+    assert_eq!(g.names.get(&2).map(|l| l.name.as_str()), Some("b"));
+    assert_eq!(g.names.get(&3).map(|l| l.name.as_str()), Some("c"));
+
+    // Mở cửa sổ mới bằng cùng tài khoản: appStorage.json không đổi,
+    // nhưng PID mới vẫn phải nhận đúng tên hiện tại.
+    let mut g = Guess::default();
+    g.update(&pids(&[2]), &none, login("b"));
+    g.update(&pids(&[2, 3]), &none, login("b"));
+    assert_eq!(g.names.get(&2).map(|l| l.name.as_str()), Some("b"));
+    assert_eq!(g.names.get(&3).map(|l| l.name.as_str()), Some("b"));
+
+    // Tài khoản hiện tại trùng với một acc đang mở trong hub,
+    // nhưng PID ngoài hub mới vẫn cần nhận tên phiên hiện tại.
+    let mut g = Guess::default();
+    let same_hub = std::collections::BTreeMap::from([(1, "b".to_string())]);
+    g.update(&pids(&[1]), &same_hub, login("b"));
+    g.update(&pids(&[1, 3]), &same_hub, login("b"));
+    assert_eq!(g.names.get(&3).map(|l| l.name.as_str()), Some("b"));
 }
 
 /// Tên và ảnh đã đoán cho cửa sổ chưa vào game. Chỉ để hiện, không tính là acc đang mở.
@@ -230,11 +280,29 @@ fn stored_login() -> Option<Login> {
     let dir = std::env::var_os("LOCALAPPDATA")?;
     let file = PathBuf::from(dir).join("Roblox").join("LocalStorage").join("appStorage.json");
     let text = std::fs::read_to_string(file).ok()?;
-    let value = |key| super::accounts::json_value(&text, key).map(str::trim).filter(|v| !v.is_empty());
-    Some(Login {
-        uid: value("UserId").unwrap_or_default().to_string(),
-        name: value("Username")?.to_string(),
-    })
+    let json: serde_json::Value = serde_json::from_str(&text).ok()?;
+
+    // appStorage có thể đổi cấu trúc giữa các bản Roblox; tìm key đệ quy.
+    fn find<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Value> {
+        match value {
+            serde_json::Value::Object(map) => {
+                map.get(key).or_else(|| map.values().find_map(|v| find(v, key)))
+            }
+            serde_json::Value::Array(items) => items.iter().find_map(|v| find(v, key)),
+            _ => None,
+        }
+    }
+    fn text_value(value: &serde_json::Value) -> Option<String> {
+        match value {
+            serde_json::Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_string()),
+            serde_json::Value::Number(n) => Some(n.to_string()),
+            _ => None,
+        }
+    }
+
+    let name = text_value(find(&json, "Username")?)?;
+    let uid = find(&json, "UserId").and_then(text_value).unwrap_or_default();
+    Some(Login { uid, name })
 }
 
 fn name_windows(guess: &mut Guess, running: &HashSet<u32>) {

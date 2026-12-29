@@ -893,6 +893,24 @@ fn close_login() {
         if let Some(manager) = login.view.as_ref().and_then(cookie_manager) {
             let _ = manager.DeleteAllCookies();
         }
+        // Đưa hub lên trước khi huỷ WebView2, kẻo Windows chuyển sang cửa sổ app khác.
+        {
+            use windows::Win32::UI::WindowsAndMessaging as wm;
+            let window = HWND(login.window as *mut c_void);
+            if let Ok(hub) = wm::GetWindow(window, wm::GW_OWNER) {
+                crate::log_event(&format!(
+                    "Đóng cửa sổ đăng nhập: hub hiện={} thu nhỏ={}",
+                    wm::IsWindowVisible(hub).as_bool(),
+                    wm::IsIconic(hub).as_bool()
+                ));
+                if wm::IsIconic(hub).as_bool() {
+                    let _ = wm::ShowWindow(hub, wm::SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(hub);
+            } else {
+                crate::log_event("Đóng cửa sổ đăng nhập: không thấy cửa sổ chủ");
+            }
+        }
         if let Some(controller) = login.controller {
             let _ = controller.Close();
         }
