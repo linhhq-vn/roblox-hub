@@ -5,14 +5,13 @@ mod accounts;
 mod audio;
 mod backup;
 mod banner;
+mod day_den;
 mod decor;
 mod do_lag;
-mod gpui_vo;
-mod thanh;
-mod day_den;
 mod dropdown;
 mod extra;
 mod games;
+mod gpui_vo;
 mod labels;
 mod lag;
 mod link;
@@ -35,6 +34,7 @@ mod snow;
 mod snowcap;
 mod stats;
 mod system_window;
+mod thanh;
 mod theme;
 mod tray;
 mod ui;
@@ -107,18 +107,18 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows, GA_ROOT,
     GW_CHILD, GWL_EXSTYLE, GWL_STYLE, GWLP_HWNDPARENT, GWLP_USERDATA, GetAncestor, GetClassNameW,
     GetClientRect, GetCursorPos, GetDlgCtrlID, GetMessageW, GetWindow, GetWindowLongPtrW,
-    GetWindowRect, GetWindowThreadProcessId, IDC_ARROW, IsChild, IsHungAppWindow, IsIconic, IsWindow,
-    IsWindowVisible, IsZoomed, KillTimer, LoadCursorW, MB_ICONERROR, MB_OK, MSG, MoveWindow,
-    PostQuitMessage, RegisterClassExW, SMTO_ABORTIFHUNG, SW_HIDE, SW_RESTORE, SW_SHOWMAXIMIZED,
-    SW_SHOWNA, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOZORDER,
-    SWP_SHOWWINDOW, SendMessageTimeoutW, SetParent, SetTimer, SetWindowLongPtrW, SetWindowPos,
-    ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_ACTIVATE, WM_ACTIVATEAPP,
-    WM_CLOSE, WM_COMMAND, WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND,
-    WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MOVE, WM_PAINT, WM_PARENTNOTIFY, WM_RBUTTONDOWN,
-    WM_SETFOCUS, WM_SIZE, WM_TIMER, WNDCLASSEXW, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN,
-    WS_CLIPSIBLINGS, WS_EX_APPWINDOW, WS_EX_CLIENTEDGE, WS_EX_DLGMODALFRAME, WS_EX_NOPARENTNOTIFY,
-    WS_EX_STATICEDGE, WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_OVERLAPPEDWINDOW,
-    WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE, WindowFromPoint,
+    GetWindowRect, GetWindowThreadProcessId, IDC_ARROW, IsChild, IsHungAppWindow, IsIconic,
+    IsWindow, IsWindowVisible, IsZoomed, KillTimer, LoadCursorW, MB_ICONERROR, MB_OK, MSG,
+    MoveWindow, PostQuitMessage, RegisterClassExW, SMTO_ABORTIFHUNG, SW_HIDE, SW_RESTORE,
+    SW_SHOWMAXIMIZED, SW_SHOWNA, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW, SendMessageTimeoutW, SetParent, SetTimer,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WM_ACTIVATE, WM_ACTIVATEAPP, WM_CLOSE, WM_COMMAND, WM_CREATE, WM_DESTROY, WM_DPICHANGED,
+    WM_DRAWITEM, WM_ERASEBKGND, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MOVE, WM_PAINT, WM_PARENTNOTIFY,
+    WM_RBUTTONDOWN, WM_SETFOCUS, WM_SIZE, WM_TIMER, WNDCLASSEXW, WS_CAPTION, WS_CHILD,
+    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_APPWINDOW, WS_EX_CLIENTEDGE, WS_EX_DLGMODALFRAME,
+    WS_EX_NOPARENTNOTIFY, WS_EX_STATICEDGE, WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE, WindowFromPoint,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_OBJECT_CREATE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, OBJID_WINDOW,
@@ -929,43 +929,42 @@ fn button_active(st: &HubState, id: usize) -> Option<COLORREF> {
 
 /// Màu (nền, chữ, viền, nền ngoài) của nút, chung cho GDI và GPUI.
 fn button_colors(id: usize, on: bool, blocked: bool) -> (COLORREF, COLORREF, COLORREF, COLORREF) {
-        let grid = (ID_GRID_AUTO..=1015).contains(&id);
-        let toggle = [ID_AUTO, ID_HOVER, ID_SOUND, ID_VMOUSE, ID_LOCK, ID_RES].contains(&id);
-        let parent = if id == ID_SETTINGS || id == ID_SYS {
-            theme::get(C::ThanhTren)
+    let grid = (ID_GRID_AUTO..=1015).contains(&id);
+    let toggle = [ID_AUTO, ID_HOVER, ID_SOUND, ID_VMOUSE, ID_LOCK, ID_RES].contains(&id);
+    let parent = if id == ID_SETTINGS || id == ID_SYS {
+        theme::get(C::ThanhTren)
+    } else {
+        c_bg()
+    };
+    let tint = |c: COLORREF| (mix(c, parent, 15), c, mix(c, parent, 35));
+    let (bg, fg, border) = if blocked {
+        (parent, mix(c_dis_text(), parent, 55), parent)
+    } else if grid && on {
+        (
+            theme::get(C::NutLuoiChon),
+            theme::get(C::ChuLuoiChon),
+            theme::get(C::NutLuoiChon),
+        )
+    } else if grid {
+        (parent, c_text(), parent)
+    } else if toggle && on {
+        tint(if id == ID_LOCK {
+            c_red()
+        } else if id == ID_RES {
+            theme::get(C::NutRender)
         } else {
-            c_bg()
-        };
-        let tint = |c: COLORREF| (mix(c, parent, 15), c, mix(c, parent, 35));
-        let (bg, fg, border) = if blocked {
-            (parent, mix(c_dis_text(), parent, 55), parent)
-        } else if grid && on {
-            (
-                theme::get(C::NutLuoiChon),
-                theme::get(C::ChuLuoiChon),
-                theme::get(C::NutLuoiChon),
-            )
-        } else if grid {
-            (parent, c_text(), parent)
-        } else if toggle && on {
-            tint(if id == ID_LOCK {
-                c_red()
-            } else if id == ID_RES {
-                theme::get(C::NutRender)
-            } else {
-                c_green()
-            })
+            c_green()
+        })
+    } else {
+        let back = theme::get(C::NutThanhTren);
+        let front = if toggle {
+            c_muted()
         } else {
-            let back = theme::get(C::NutThanhTren);
-            let front = if toggle {
-                c_muted()
-            } else {
-                theme::get(C::ChuNutThanhTren)
-            };
-            (back, front, back)
+            theme::get(C::ChuNutThanhTren)
         };
-        (bg, fg, border, parent)
-
+        (back, front, back)
+    };
+    (bg, fg, border, parent)
 }
 
 fn draw_button(dis: &DRAWITEMSTRUCT) {
@@ -2019,7 +2018,9 @@ fn layout_now(st: &mut HubState) {
                 let wide = cols == 2 && rows == 1 && st.render.is_some();
                 let slot_h = if wide {
                     slot_h.min(slot_w * 9 / 16 + px(size("/dau_o/cao")))
-                } else { slot_h };
+                } else {
+                    slot_h
+                };
                 let sy = if duo || wide {
                     bar_h + m + (area_h - slot_h) / 2
                 } else {
@@ -2037,29 +2038,46 @@ fn layout_now(st: &mut HubState) {
         }
         if !slot_moves.is_empty() {
             let mut batch_ok = false;
-            if let Ok(mut batch) =
-                windows::Win32::UI::WindowsAndMessaging::BeginDeferWindowPos(slot_moves.len() as i32)
-            {
+            if let Ok(mut batch) = windows::Win32::UI::WindowsAndMessaging::BeginDeferWindowPos(
+                slot_moves.len() as i32,
+            ) {
                 batch_ok = true;
                 for (slot, x, y, w, h) in &slot_moves {
                     match windows::Win32::UI::WindowsAndMessaging::DeferWindowPos(
-                        batch, *slot, HWND::default(), *x, *y, *w, *h,
+                        batch,
+                        *slot,
+                        HWND::default(),
+                        *x,
+                        *y,
+                        *w,
+                        *h,
                         windows::Win32::UI::WindowsAndMessaging::SWP_NOACTIVATE
                             | windows::Win32::UI::WindowsAndMessaging::SWP_NOZORDER
                             | windows::Win32::UI::WindowsAndMessaging::SWP_SHOWWINDOW,
                     ) {
                         Ok(next) => batch = next,
-                        Err(_) => { batch_ok = false; break; }
+                        Err(_) => {
+                            batch_ok = false;
+                            break;
+                        }
                     }
                 }
                 if batch_ok {
-                    batch_ok = windows::Win32::UI::WindowsAndMessaging::EndDeferWindowPos(batch).is_ok();
+                    batch_ok =
+                        windows::Win32::UI::WindowsAndMessaging::EndDeferWindowPos(batch).is_ok();
                 }
             }
             if !batch_ok {
                 for (slot, x, y, w, h) in slot_moves {
-                    let _ = SetWindowPos(slot, HWND::default(), x, y, w, h,
-                        SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
+                    let _ = SetWindowPos(
+                        slot,
+                        HWND::default(),
+                        x,
+                        y,
+                        w,
+                        h,
+                        SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW,
+                    );
                 }
             }
         }
@@ -2202,7 +2220,8 @@ unsafe extern "system" fn early_event(
 /// Cửa sổ game, hoặc cửa sổ chờ đủ to của Roblox (không tính hộp báo lỗi).
 fn is_roblox_window(hwnd: HWND) -> bool {
     use windows::Win32::System::Threading::{
-        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
     };
     let mut cls = [0u16; 64];
     let n = unsafe { GetClassNameW(hwnd, &mut cls) };
@@ -2212,7 +2231,10 @@ fn is_roblox_window(hwnd: HWND) -> bool {
     }
     if class != "WINDOWSCLIENT" {
         let mut r = RECT::default();
-        if unsafe { GetWindowRect(hwnd, &mut r) }.is_err() || r.right - r.left < 200 || r.bottom - r.top < 120 {
+        if unsafe { GetWindowRect(hwnd, &mut r) }.is_err()
+            || r.right - r.left < 200
+            || r.bottom - r.top < 120
+        {
             return false;
         }
     }
@@ -2224,9 +2246,15 @@ fn is_roblox_window(hwnd: HWND) -> bool {
         let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             return false;
         };
-        let ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, windows::core::PWSTR(path.as_mut_ptr()), &mut len);
+        let ok = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            windows::core::PWSTR(path.as_mut_ptr()),
+            &mut len,
+        );
         let _ = windows::Win32::Foundation::CloseHandle(process);
-        ok.is_ok() && String::from_utf16_lossy(&path[..len as usize]).ends_with("RobloxPlayerBeta.exe")
+        ok.is_ok()
+            && String::from_utf16_lossy(&path[..len as usize]).ends_with("RobloxPlayerBeta.exe")
     }
 }
 
@@ -2248,13 +2276,13 @@ fn restore_early(embedded: &[isize], all: bool) {
 }
 
 /// Windows báo ngay khi có cửa sổ hiện lên hoặc di chuyển, sớm hơn vòng quét 400ms.
-unsafe extern "system" thread_local! {
+thread_local! {
     /// Giới hạn việc sửa cửa sổ Roblox do bão EVENT_OBJECT_LOCATIONCHANGE.
     static LAST_GUARD: std::cell::RefCell<std::collections::HashMap<isize, Instant>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
-fn window_event(
+unsafe extern "system" fn window_event(
     _hook: HWINEVENTHOOK,
     event: u32,
     hwnd: HWND,
@@ -2291,19 +2319,20 @@ fn window_event(
         }
         if event != EVENT_OBJECT_CREATE {
             let raw = hwnd.0 as isize;
-            let tracked = with_state_ref(|st| st.embedded.iter().any(|e| e.hwnd == raw))
-                == Some(true);
+            let tracked =
+                with_state_ref(|st| st.embedded.iter().any(|e| e.hwnd == raw)) == Some(true);
             if tracked {
                 let run_guard = LAST_GUARD.with(|last| {
                     let now = Instant::now();
                     let mut last = last.borrow_mut();
-                    if last
-                        .get(&raw)
-                        .is_some_and(|previous| now.duration_since(*previous) < Duration::from_millis(150))
-                    {
+                    if last.get(&raw).is_some_and(|previous| {
+                        now.duration_since(*previous) < Duration::from_millis(150)
+                    }) {
                         false
                     } else {
-                        last.retain(|_, previous| now.duration_since(*previous) < Duration::from_secs(10));
+                        last.retain(|_, previous| {
+                            now.duration_since(*previous) < Duration::from_secs(10)
+                        });
                         last.insert(raw, now);
                         true
                     }
@@ -2328,14 +2357,18 @@ fn window_event(
 /// Cửa sổ khác (không phải cửa sổ game) của một Roblox chưa được nhúng, đủ to để người ta thấy.
 fn is_splash(hwnd: HWND, class: &str) -> bool {
     use windows::Win32::System::Threading::{
-        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
     };
     // #32770 là hộp báo lỗi của Windows: phải để người dùng thấy.
     if class == "#32770" || unsafe { GetAncestor(hwnd, GA_ROOT) } != hwnd {
         return false;
     }
     let mut r = RECT::default();
-    if unsafe { GetWindowRect(hwnd, &mut r) }.is_err() || r.right - r.left < 200 || r.bottom - r.top < 120 {
+    if unsafe { GetWindowRect(hwnd, &mut r) }.is_err()
+        || r.right - r.left < 200
+        || r.bottom - r.top < 120
+    {
         return false;
     }
     let mut pid = 0u32;
@@ -2346,7 +2379,12 @@ fn is_splash(hwnd: HWND, class: &str) -> bool {
         let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             return false;
         };
-        let ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, windows::core::PWSTR(path.as_mut_ptr()), &mut len);
+        let ok = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            windows::core::PWSTR(path.as_mut_ptr()),
+            &mut len,
+        );
         let _ = windows::Win32::Foundation::CloseHandle(process);
         if ok.is_err() {
             return false;
@@ -2363,7 +2401,10 @@ fn is_splash(hwnd: HWND, class: &str) -> bool {
     let free = with_state_ref(|st| !st.embedded.iter().any(|e| same_pid(e.hwnd))) == Some(true)
         && !DETACHED.with(|d| d.borrow().iter().any(|&w| same_pid(w)));
     if free && !WAITING.with(|w| w.borrow().iter().any(|x| x.raw == hwnd.0 as isize)) {
-        log_event(&format!("Cửa sổ phụ của Roblox (giấu nếu sẽ nhúng): class={class} {}", window_brief(hwnd.0 as isize)));
+        log_event(&format!(
+            "Cửa sổ phụ của Roblox (giấu nếu sẽ nhúng): class={class} {}",
+            window_brief(hwnd.0 as isize)
+        ));
     }
     free
 }
@@ -2405,10 +2446,7 @@ fn guard_embedded(raw: isize) -> bool {
             // Roblox có thể tự đổi kích thước khi đổi tài khoản/tải lại UI.
             // Giữ đúng kích thước render, nhưng không đẩy cửa sổ đang được chuột ảo
             // điều khiển ra khỏi vị trí tương tác hiện tại.
-            if rw > 0
-                && rh > 0
-                && (r.right - r.left != rw || r.bottom - r.top != rh)
-            {
+            if rw > 0 && rh > 0 && (r.right - r.left != rw || r.bottom - r.top != rh) {
                 let x = if active_here { r.left } else { park_x };
                 let y = if active_here { r.top } else { 0 };
                 let _ = SetWindowPos(
@@ -2445,13 +2483,18 @@ fn taskbar_button(h: HWND, show: bool) {
     thread_local!(static LIST: std::cell::OnceCell<Option<ITaskbarList>> = const { std::cell::OnceCell::new() });
     LIST.with(|list| {
         let list = list.get_or_init(|| unsafe {
-            let list: ITaskbarList = CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER).ok()?;
+            let list: ITaskbarList =
+                CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER).ok()?;
             list.HrInit().ok()?;
             Some(list)
         });
         if let Some(list) = list {
             unsafe {
-                let _ = if show { list.AddTab(h) } else { list.DeleteTab(h) };
+                let _ = if show {
+                    list.AddTab(h)
+                } else {
+                    list.DeleteTab(h)
+                };
             }
         }
     });
@@ -2759,7 +2802,11 @@ fn embed(st: &mut HubState, raw: isize) -> bool {
                 0,
                 rw,
                 rh,
-                SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS,
+                SWP_NOZORDER
+                    | SWP_NOACTIVATE
+                    | SWP_FRAMECHANGED
+                    | SWP_SHOWWINDOW
+                    | SWP_ASYNCWINDOWPOS,
             );
             match DwmRegisterThumbnail(st.main, h) {
                 Ok(t) => {
@@ -2845,9 +2892,7 @@ fn embed(st: &mut HubState, raw: isize) -> bool {
 
 /// Kiểm tra tức thì trạng thái cửa sổ, không gửi thông điệp và không chờ tiến trình Roblox.
 fn responds(h: HWND) -> bool {
-    unsafe {
-        IsWindow(h).as_bool() && !IsHungAppWindow(h).as_bool()
-    }
+    unsafe { IsWindow(h).as_bool() && !IsHungAppWindow(h).as_bool() }
 }
 
 fn place_docked(h: HWND, slot: HWND, frame: bool) {
@@ -4204,7 +4249,11 @@ fn vm_pick_cursor() -> bool {
     let handle = if !busy && CURSORS.with(|c| c.borrow().contains_key(&handle)) {
         handle
     } else {
-        let kind = if busy { 32512 } else { guess_cursor(info.hCursor) };
+        let kind = if busy {
+            32512
+        } else {
+            guess_cursor(info.hCursor)
+        };
         match unsafe { LoadCursorW(None, PCWSTR(kind as *const u16)) } {
             Ok(arrow) => arrow.0 as isize,
             Err(_) => return false,
@@ -4286,18 +4335,22 @@ fn vm_reload_cursors() {
     }
 }
 
-
 /// Nhận diện cửa sổ overlay của các bản Discord desktop, không đụng cửa sổ chat chính.
 fn is_discord_overlay(hwnd: HWND) -> bool {
     use windows::Win32::System::Threading::{
-        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
     };
     if hwnd.is_invalid() || !unsafe { IsWindow(hwnd) }.as_bool() {
         return false;
     }
     let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)); }
-    if pid == 0 { return false; }
+    unsafe {
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    }
+    if pid == 0 {
+        return false;
+    }
     let mut path = [0u16; 520];
     let mut len = path.len() as u32;
     let is_discord = unsafe {
@@ -4305,16 +4358,29 @@ fn is_discord_overlay(hwnd: HWND) -> bool {
             return false;
         };
         let ok = QueryFullProcessImageNameW(
-            process, PROCESS_NAME_WIN32, windows::core::PWSTR(path.as_mut_ptr()), &mut len
+            process,
+            PROCESS_NAME_WIN32,
+            windows::core::PWSTR(path.as_mut_ptr()),
+            &mut len,
         );
         let _ = windows::Win32::Foundation::CloseHandle(process);
-        if ok.is_err() { false } else {
+        if ok.is_err() {
+            false
+        } else {
             let exe = std::path::Path::new(&String::from_utf16_lossy(&path[..len as usize]))
-                .file_name().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
-            matches!(exe.as_str(), "discord.exe" | "discordptb.exe" | "discordcanary.exe")
+                .file_name()
+                .and_then(|x| x.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            matches!(
+                exe.as_str(),
+                "discord.exe" | "discordptb.exe" | "discordcanary.exe"
+            )
         }
     };
-    if !is_discord { return false; }
+    if !is_discord {
+        return false;
+    }
 
     let mut title = [0u16; 256];
     let n = unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowTextW(hwnd, &mut title) };
@@ -4322,26 +4388,29 @@ fn is_discord_overlay(hwnd: HWND) -> bool {
     let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
     let ex = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
     title.contains("discord overlay")
-        || ((style & WS_POPUP.0 != 0
-            || ex & (WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0) != 0)
+        || ((style & WS_POPUP.0 != 0 || ex & (WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0) != 0)
             && style & WS_MAXIMIZEBOX.0 == 0)
 }
 
 unsafe extern "system" fn enum_discord_overlay(hwnd: HWND, _: LPARAM) -> BOOL {
-    if is_discord_overlay(hwnd) && unsafe { IsWindowVisible(hwnd) }.as_bool()
-        && responds(hwnd)
-    {
+    if is_discord_overlay(hwnd) && unsafe { IsWindowVisible(hwnd) }.as_bool() && responds(hwnd) {
         unsafe {
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
             let _ = SetWindowLongPtrW(
-                hwnd, GWL_EXSTYLE,
-                (ex | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0) as isize
+                hwnd,
+                GWL_EXSTYLE,
+                (ex | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0) as isize,
             );
             let _ = windows::Win32::UI::WindowsAndMessaging::ShowWindowAsync(hwnd, SW_HIDE);
             let x = GetSystemMetrics(SM_XVIRTUALSCREEN) - 8000;
             let _ = SetWindowPos(
-                hwnd, HWND_TOP, x, GetSystemMetrics(SM_YVIRTUALSCREEN) - 8000, 0, 0,
-                SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS
+                hwnd,
+                HWND_TOP,
+                x,
+                GetSystemMetrics(SM_YVIRTUALSCREEN) - 8000,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
             );
         }
     }
@@ -4349,14 +4418,20 @@ unsafe extern "system" fn enum_discord_overlay(hwnd: HWND, _: LPARAM) -> BOOL {
 }
 
 fn suppress_discord_overlays() {
-    unsafe { let _ = EnumWindows(Some(enum_discord_overlay), LPARAM(0)); }
+    unsafe {
+        let _ = EnumWindows(Some(enum_discord_overlay), LPARAM(0));
+    }
 }
 
 /// Cập nhật cấu hình Discord nếu tìm được entry Roblox và overlay đang bật.
 fn disable_discord_roblox_overlay_config() {
     fn update_json(path: &std::path::Path) {
-        let Ok(data) = std::fs::read(path) else { return; };
-        let Ok(mut json) = serde_json::from_slice::<serde_json::Value>(&data) else { return; };
+        let Ok(data) = std::fs::read(path) else {
+            return;
+        };
+        let Ok(mut json) = serde_json::from_slice::<serde_json::Value>(&data) else {
+            return;
+        };
         fn walk(v: &mut serde_json::Value) -> bool {
             match v {
                 serde_json::Value::Object(map) => {
@@ -4371,7 +4446,9 @@ fn disable_discord_roblox_overlay_config() {
                         map.insert("overlay".into(), serde_json::Value::Bool(false));
                         changed = true;
                     }
-                    for value in map.values_mut() { changed |= walk(value); }
+                    for value in map.values_mut() {
+                        changed |= walk(value);
+                    }
                     changed
                 }
                 serde_json::Value::Array(a) => a.iter_mut().fold(false, |c, x| walk(x) || c),
@@ -4408,11 +4485,24 @@ fn disable_discord_roblox_overlay_config() {
     }
     let mut files = std::collections::BTreeSet::new();
     for root in roots {
-        if root.is_file() { files.insert(root); continue; }
-        if !root.is_dir() { continue; }
-        fn collect_games(dir: &std::path::Path, depth: usize, files: &mut std::collections::BTreeSet<std::path::PathBuf>) {
-            if depth == 0 { return; }
-            let Ok(entries) = std::fs::read_dir(dir) else { return; };
+        if root.is_file() {
+            files.insert(root);
+            continue;
+        }
+        if !root.is_dir() {
+            continue;
+        }
+        fn collect_games(
+            dir: &std::path::Path,
+            depth: usize,
+            files: &mut std::collections::BTreeSet<std::path::PathBuf>,
+        ) {
+            if depth == 0 {
+                return;
+            }
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_file() && path.file_name().is_some_and(|n| n == "games.json") {
@@ -4424,7 +4514,9 @@ fn disable_discord_roblox_overlay_config() {
         }
         collect_games(&root, 6, &mut files);
     }
-    for p in files { update_json(&p); }
+    for p in files {
+        update_json(&p);
+    }
 }
 
 /// Đang ở app khác (Alt+Tab, taskbar...) thì hub phải nhường: bỏ topmost, đỗ cửa sổ Roblox lại.
@@ -4434,7 +4526,9 @@ fn foreground_is_foreign() -> bool {
         if fg.is_invalid() {
             return false;
         }
-        if is_discord_overlay(fg) { return false; }
+        if is_discord_overlay(fg) {
+            return false;
+        }
         let root = GetAncestor(fg, GA_ROOT);
         let root = if root.is_invalid() { fg } else { root };
         if root.0 as isize == VM_FAKE.get() {
@@ -4557,7 +4651,9 @@ fn vm_enter(p: POINT) {
         return;
     }
     let Some(win) = scaled_at(p) else { return };
-    let Some((r, size)) = vm_view(win) else { return };
+    let Some((r, size)) = vm_view(win) else {
+        return;
+    };
     // Chỉ khi thật sự thấy hub dưới chuột (không bị menu hay app khác đè).
     if with_state_ref(|st| hub_under(st, p)) != Some(true) {
         return;
@@ -4650,9 +4746,8 @@ fn vm_follow() {
         if !turning {
             let (x, y) = game_origin(p, &r, size);
             let mut current = RECT::default();
-            let needs_move = GetWindowRect(game, &mut current).is_err()
-                || current.left != x
-                || current.top != y;
+            let needs_move =
+                GetWindowRect(game, &mut current).is_err() || current.left != x || current.top != y;
             if needs_move {
                 let _ = SetWindowPos(
                     game,
@@ -6429,7 +6524,6 @@ fn main() {
             ..Default::default()
         };
         RegisterClassExW(&cursor_class);
-
     }
     gpui_vo::chay();
     LOCK.with(|l| l.borrow_mut().take());
