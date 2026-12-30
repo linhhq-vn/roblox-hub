@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Roblox Hub" width="320">
+  <img src="assets/Banner.png" alt="Roblox Hub" width="320">
 </p>
 
 <h1 align="center">Roblox Hub</h1>
@@ -55,9 +55,11 @@
 
 **Máy đỡ lag**
 
-- **FPS từng acc:** nút **FPS** trên mỗi thẻ, tới "Không giới hạn", kèm đồ họa thấp. Áp dụng khi mở cửa sổ. Các cửa sổ mở bằng Roblox dùng chung một mức, có tác dụng khi mở bằng nút **Mở Roblox**.
+- **FPS từng acc:** nút **FPS** trên mỗi thẻ, tới "Không giới hạn", kèm mức đồ họa: theo Roblox, cân bằng, siêu nhẹ. Áp dụng khi mở cửa sổ. Các cửa sổ mở bằng Roblox dùng chung một mức, có tác dụng khi mở bằng nút **Mở Roblox**.
 - **⋯ → Mở giãn cách:** đợi acc trước vào game (tối đa 90 giây) rồi mới mở acc sau. Khi có acc đặt FPS riêng, hub luôn mở lần lượt.
 - Hub sửa `FramerateCap` và mức đồ họa trong `GlobalBasicSettings_13.xml` của Roblox, và trả lại khi thoát hub hoặc khi mọi thẻ về "Theo Roblox".
+- **⋯ → Renderer:** Tự động, DirectX 11 hoặc Vulkan, dùng chung cho mọi acc.
+- Cân bằng và siêu nhẹ ghi FastFlags vào `ClientSettings\ClientAppSettings.json` của Roblox (chỉ cờ trong danh sách Roblox cho phép). File cũ được cất và trả lại khi thoát hub.
 
 **Khác**
 
@@ -108,7 +110,6 @@ cargo run --release
 ```
 
 File chạy nằm ở `target/release/roblox-hub.exe`. Nếu máy thiếu `rc.exe`, bản build vẫn chạy được, chỉ thiếu icon logo.
-
 
 ## Ký số bản phát hành (quản trị viên dự án)
 

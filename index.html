@@ -21,6 +21,8 @@
       --primary-soft: rgba(59, 130, 246, 0.14);
       --accent-green: #10b981;
       --accent-green-soft: rgba(16, 185, 129, 0.14);
+      --accent-text: #60a5fa;
+      --on-primary: #ffffff;
       --radius-lg: 16px;
       --radius-md: 12px;
       --container: 1120px;
@@ -42,6 +44,7 @@
       color: var(--text-main);
       line-height: 1.6;
       -webkit-font-smoothing: antialiased;
+      transition: background-color .35s, color .35s;
     }
 
     a {
@@ -60,7 +63,7 @@
       position: sticky;
       top: 0;
       z-index: 50;
-      background: rgba(11, 13, 18, 0.85);
+      background: color-mix(in srgb, var(--bg-body) 88%, transparent);
       backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
     }
@@ -104,7 +107,28 @@
     }
 
     .brand-logo{width:54px;height:54px;object-fit:contain}
-    .hero-logo{width:min(280px,70vw);height:auto;border-radius:32px;background:#fff;box-shadow:0 20px 60px #0007;margin-bottom:28px;position:relative}
+  .hero-banner {
+    display: block;
+    width: min(760px, 92vw);
+    max-width: 100%;
+    max-height: 280px;
+    height: auto;
+    box-sizing: border-box;
+    object-fit: contain;
+    padding: 18px 28px;
+    border-radius: 22px;
+    margin: 0 auto 28px;
+    /* Kính mờ ám màu chủ đề mùa; vẫn đủ sáng để đọc chữ tối trong banner */
+    background: linear-gradient(135deg,
+      color-mix(in srgb, var(--primary) 32%, rgba(255,255,255,.76)),
+      color-mix(in srgb, var(--primary) 9%, rgba(255,255,255,.76)) 50%,
+      color-mix(in srgb, var(--accent-text) 36%, rgba(255,255,255,.72)));
+    -webkit-backdrop-filter: blur(16px) saturate(170%);
+    backdrop-filter: blur(16px) saturate(170%);
+    border: 1px solid color-mix(in srgb, var(--primary) 65%, rgba(255,255,255,.6));
+    box-shadow: 0 18px 48px color-mix(in srgb, var(--primary) 32%, transparent), inset 0 1px 0 rgba(255,255,255,.8), inset 0 -14px 28px color-mix(in srgb, var(--primary) 18%, transparent);
+    transition: background .35s, border-color .35s, box-shadow .35s;
+}
 
     .brand-badge {
       font-size: 11px;
@@ -112,8 +136,8 @@
       padding: 2px 8px;
       border-radius: 999px;
       background: var(--primary-soft);
-      color: #60a5fa;
-      border: 1px solid rgba(59, 130, 246, 0.3);
+      color: var(--accent-text);
+      border: 1px solid color-mix(in srgb, var(--accent-text) 40%, transparent);
     }
 
     .nav-links {
@@ -144,7 +168,7 @@
       transform: translateX(-50%);
       width: 780px;
       height: 420px;
-      background: radial-gradient(circle, rgba(59, 130, 246, 0.18) 0%, rgba(11, 13, 18, 0) 70%);
+      background: radial-gradient(circle, color-mix(in srgb, var(--primary) 20%, transparent) 0%, transparent 70%);
       pointer-events: none;
     }
 
@@ -179,7 +203,7 @@
     }
 
     .hero h1 span {
-      background: linear-gradient(90deg, #60a5fa, #38bdf8);
+      background: linear-gradient(90deg, var(--accent-text), var(--primary));
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
@@ -216,8 +240,8 @@
 
     .btn-primary {
       background: var(--primary);
-      color: #ffffff;
-      box-shadow: 0 8px 24px rgba(59, 130, 246, 0.35);
+      color: var(--on-primary);
+      box-shadow: 0 8px 24px color-mix(in srgb, var(--primary) 35%, transparent);
     }
 
     .btn-primary:hover {
@@ -233,7 +257,7 @@
 
     .btn-secondary:hover {
       background: var(--bg-card-hover);
-      border-color: #4b5b7a;
+      border-color: var(--primary);
     }
 
     .hero-meta {
@@ -245,8 +269,8 @@
 .demo-wrap{margin:44px auto 0;max-width:1280px;text-align:left}
 .seasons{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;font-size:13px;color:var(--text-secondary)}
 .seasons button{font:600 13px inherit;font-family:inherit;color:var(--text-main);background:var(--bg-card);border:1px solid var(--border-strong);border-radius:999px;padding:6px 14px;cursor:pointer}
-.seasons button[aria-pressed=true]{background:var(--primary);border-color:var(--primary)}
-.demo-viewport{overflow:hidden;border-radius:12px;box-shadow:0 24px 80px #0008;margin:auto}
+.seasons button[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.demo-viewport{overflow:hidden;overflow:clip;border-radius:12px;box-shadow:0 24px 80px #0008;margin:auto}
 #app{width:2032px;height:1270px;transform-origin:0 0;position:relative;display:flex;flex-direction:column;background:var(--hub);color:var(--tx);font:14px/1.3 "Segoe UI",sans-serif;user-select:none}
 #app button,#app input{font:600 14px "Segoe UI",sans-serif;color:var(--tx);border:0;border-radius:8px;background:var(--nut2);height:28px;padding:0 10px;white-space:nowrap}
 #app button{cursor:pointer}
@@ -323,7 +347,7 @@
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      color: #60a5fa;
+      color: var(--accent-text);
       margin-bottom: 8px;
     }
 
@@ -367,8 +391,8 @@
       padding: 3px 10px;
       border-radius: 999px;
       background: var(--accent-green-soft);
-      color: #34d399;
-      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: var(--accent-green);
+      border: 1px solid color-mix(in srgb, var(--accent-green) 40%, transparent);
       font-weight: 600;
     }
 
@@ -392,7 +416,7 @@
     }
 
     .version-select {
-      background: #11151d;
+      background: var(--bg-surface);
       color: var(--text-main);
       border: 1px solid var(--border-strong);
       border-radius: var(--radius-md);
@@ -457,7 +481,7 @@
       height: 30px;
       border-radius: 8px;
       background: var(--primary);
-      color: #fff;
+      color: var(--on-primary);
       font-weight: 700;
       font-size: 14px;
       display: flex;
@@ -493,7 +517,7 @@
     }
 
     .footer-inner a {
-      color: #60a5fa;
+      color: var(--accent-text);
     }
 
     .footer-inner a:hover {
@@ -514,18 +538,18 @@
 .version-controls>a{display:inline-flex;align-items:center;justify-content:center;padding:0 12px;white-space:nowrap}
 .dd{position:relative}.dd select{display:none}
 .dd>button{width:100%;height:100%;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-family:inherit}
-.dd-list{position:absolute;top:56px;left:0;width:100%;max-height:260px;overflow:auto;z-index:40;background:#272c36;border:1px solid #4c566a;border-radius:8px;padding:4px;box-shadow:0 12px 30px #0009}
+.dd-list{position:absolute;top:56px;left:0;width:100%;max-height:260px;overflow:auto;z-index:40;background:var(--bg-surface);border:1px solid var(--border-strong);border-radius:8px;padding:4px;box-shadow:0 12px 30px #0009}
 .dd-list[hidden]{display:none}
-.dd-list button{display:block;width:100%;text-align:left;border:0;border-radius:6px;background:none;color:#eceff4;font:600 14px inherit;font-family:inherit;padding:9px 10px;cursor:pointer}
-.dd-list button:hover,.dd-list button:focus-visible{background:#434c5e}
-.dd-list [aria-selected=true]{color:#88c0d0}
+.dd-list button{display:block;width:100%;text-align:left;border:0;border-radius:6px;background:none;color:var(--text-main);font:600 14px inherit;font-family:inherit;padding:9px 10px;cursor:pointer}
+.dd-list button:hover,.dd-list button:focus-visible{background:var(--bg-card-hover)}
+.dd-list [aria-selected=true]{color:var(--accent-text)}
 @media(max-width:560px){.version-controls>*{width:100%}}
 /* Chọn hệ điều hành */
 .os-tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
 .os-tabs button{font:600 15px inherit;font-family:inherit;color:var(--text-main);background:var(--bg-card);border:1px solid var(--border-strong);border-radius:var(--radius-md);padding:12px 22px;cursor:pointer}
-.os-tabs button[aria-pressed=true]{background:var(--primary);border-color:var(--primary)}
+.os-tabs button[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
 .os-note{margin-top:14px;font-size:14px;color:var(--text-secondary)}
-.os-note a{color:#60a5fa;text-decoration:underline}
+.os-note a{color:var(--accent-text);text-decoration:underline}
 .req{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:0 0 16px}
 .req span{font-size:13px;padding:5px 12px;border-radius:999px;border:1px solid var(--border-strong);background:var(--bg-card)}
 /* Demo điện thoại */
@@ -559,14 +583,40 @@
 .ph-card{position:relative}.ph-card>*:not(.dc){position:relative;z-index:1}.ph-card[data-card=account]{padding:20px 14px 40px}.ph-card[data-card=device]{padding:16px 16px 30px}
 .ph-foot{position:relative;height:84px;flex:none}.ph-list{display:flex;flex-direction:column;gap:4px;max-height:260px;overflow:auto}.ph-list button{flex:none;text-align:left}
 .ph-body{padding-top:22px}
+/* Trang trí mùa trên toàn trang: nằm SAU nội dung và không nhận chuột */
+#pageFx,#pageCorners{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+#pageCorners img{position:absolute;max-width:none;opacity:.92}
+#pageCorners{display:none}
+@media(min-width:1400px){#pageCorners{display:block}}
+#navLights{position:absolute;left:0;top:100%;width:100%;height:17px;pointer-events:none}
+.feature-card{border-top:3px solid color-mix(in srgb,var(--primary) 60%,var(--border))}
+.notes{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+.notes .feature-card ul{padding-left:18px;font-size:14px;color:var(--text-secondary)}
+@media(max-width:860px){.notes{grid-template-columns:1fr}}
+/* Thẻ tài khoản: vị trí theo src/sidebar.rs */
+#app .list .card{display:block;position:relative;padding:0}
+#app .side .list .card>.av{position:absolute;left:10px;top:12px}
+#app .side .list .card>.nm{position:absolute;left:68px;top:8px;width:calc(100% - 214px);height:22px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#app .side .list .card>.use{position:absolute;right:8px;top:8px;float:none}
+#app .side .list .card>.st,#app .side .list .card>.nt{position:absolute;left:68px;top:28px;width:calc(100% - 180px);height:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:18px}
+#app .side .list .card>.nt{top:45px}
+#app .side .list .card>.btns{position:absolute;left:68px;bottom:4px;display:flex;gap:4px}
+#app .side .list .card>.fpsb{position:absolute;right:8px;top:33px;width:96px;height:26px;padding:0}
+#app .side .btns button{padding:0}
+#app .side>.info button.thumb{width:48px;height:48px;padding:0;flex:none}
+#app #job{flex:none;height:32px}#app .side>.jl{flex:none;height:18px;margin-top:-6px;font-size:13px;color:var(--phu)}
+.ovl{position:absolute;right:40px;top:110px;width:300px;padding:16px;border-radius:10px;background:#5865f2;color:#fff;font-weight:700;z-index:30;transition:transform .5s,opacity .5s}
+.ovl.gone{transform:translateX(420px);opacity:0}
 </style>
 </head>
 <body>
+  <canvas id="pageFx" aria-hidden="true"></canvas>
+  <div id="pageCorners" aria-hidden="true"></div>
 
   <!-- Thanh điều hướng -->
   <header class="navbar">
     <div class="container navbar-inner">
-      <a href="http://linhhq-vn.github.io/roblox-hub" class="brand">
+      <a href="http://dev.linhhq.io.vn" class="brand">
         <img class="brand-logo" data-logo="ico" src="./assets/icon.ico" alt="" />
         <span>Roblox Hub</span>
         <span class="brand-badge" id="navVersionBadge">v0.1.3</span>
@@ -577,6 +627,7 @@
         <a href="#mobile">Demo điện thoại</a>
         <a href="#download">Tải xuống</a>
         <a href="#features">Tính năng</a>
+        <a href="#notes">Phiên bản</a>
         <a href="#guide">Hướng dẫn</a>
         <a href="https://github.com/linhhq-vn/roblox-hub" target="_blank" rel="noopener">GitHub</a>
       </nav>
@@ -585,13 +636,14 @@
         Tải xuống
       </a>
     </div>
+    <canvas id="navLights" aria-hidden="true"></canvas>
   </header>
 
   <!-- Hero -->
   <main>
     <section class="hero">
       <div class="container">
-        <img class="hero-logo" data-logo="png" src="./assets/logo.png" alt="Roblox Hub" width="280" height="280" />
+        <img class="hero-banner" data-banner="seasonal" src="./assets/Banner.png" alt="Roblox Hub — banner theo mùa" />
         <br />
         <div class="hero-pill">
           <span class="dot"></span>
@@ -646,7 +698,11 @@
             <p class="hero-meta" style="margin-top:12px;text-align:center">Bản mô phỏng app, không kết nối tới máy nào. Đừng nhập mã hub hay PIN thật. Thao tác ở đây đổi luôn demo Windows.</p>
           </div>
         </div>
-        <p class="hero-meta" id="winHint" style="margin-top:10px">Bản mô phỏng giao diện hub, không mở Roblox thật. Bấm đúp tiêu đề ô để phóng to, Ctrl + số để chuyển ô.</p>
+        <p class="hero-meta" id="winHint" style="margin-top:10px">Bản mô phỏng giao diện hub, không mở Roblox thật. Bấm đúp tiêu đề ô để phóng to, Ctrl + số để chuyển ô. Thử FPS, đồ họa và renderer ở nút FPS trên thẻ tài khoản hoặc menu ⋯.</p>
+        <div class="seasons" id="ovlRow" style="margin-top:10px">
+          <span>Chặn Discord Overlay chạy tự động trong hub.</span>
+          <button type="button" id="ovlBtn">Giả lập overlay bật lên</button>
+        </div>
       </div>
     </section>
 
@@ -702,16 +758,37 @@
         </div>
 
         <div class="features-grid">
-          <div class="feature-card"><h3>Nhiều Roblox, một cửa sổ</h3><p>Giữ khóa của Roblox để mở nhiều cửa sổ, tự đưa vào lưới 1×1 đến 3×3, đổi chỗ, tách hoặc phóng to từng ô.</p></div>
-          <div class="feature-card"><h3>Quản lý tài khoản</h3><p>Lưu nhiều tài khoản, mở từng acc hoặc cả nhóm, xem trạng thái, ghi chú và đặt game riêng.</p></div>
+          <div class="feature-card"><h3>Nhiều Roblox, một cửa sổ</h3><p>Giữ khóa của Roblox để mở nhiều cửa sổ, tự đưa vào lưới 1×1 đến 3×3, kéo đổi chỗ, tách hoặc phóng to từng ô.</p></div>
+          <div class="feature-card"><h3>Đồ họa siêu nhẹ</h3><p>Ba mức: Theo Roblox, Cân bằng, Siêu nhẹ. Đặt chung cho mọi tài khoản hoặc riêng từng tài khoản.</p></div>
+          <div class="feature-card"><h3>Xóa vân bề mặt (No Texture)</h3><p>Bề mặt trong game thành khối màu trơn. Thư mục textures gốc được cất lại và trả về khi tắt.</p></div>
+          <div class="feature-card"><h3>Max FPS riêng từng tài khoản</h3><p>Theo Roblox, 15, 30, 60, 120, 144, 240 hoặc không giới hạn, chọn ngay trên thẻ tài khoản.</p></div>
+          <div class="feature-card"><h3>Chọn Renderer</h3><p>Tự động, DirectX 11 hoặc Vulkan, chọn trong menu ⋯ và dùng chung cho mọi tài khoản. Đồ họa và FPS thì đặt riêng được.</p></div>
+          <div class="feature-card"><h3>Chặn Discord Overlay</h3><p>Hub tự tắt overlay cho Roblox trong cấu hình Discord nếu tìm thấy, và ẩn cửa sổ overlay đè lên game.</p></div>
+          <div class="feature-card"><h3>Giảm khựng giao diện</h3><p>Không còn chờ đồng bộ cửa sổ game: thao tác được gửi không đồng bộ, mỗi nhịp chỉ nhúng một cửa sổ đã phản hồi.</p></div>
+          <div class="feature-card"><h3>Quản lý tài khoản</h3><p>Tìm kiếm, lọc nhóm, ghi chú, mở từng acc hoặc cả nhóm, ngăn riêng cho cửa sổ mở bằng Roblox.</p></div>
           <div class="feature-card"><h3>Render và Chuột ảo</h3><p>Cho game vẽ ở 1280×720 hoặc 1920×1080 rồi thu nhỏ vào ô.</p></div>
-          <div class="feature-card"><h3>Thao tác hằng ngày</h3><p>Âm theo ô, Hover nhận phím, Ctrl + 1…9, chụp ảnh từng ô.</p></div>
-          <div class="feature-card"><h3>Theo dõi</h3><p>Nhật ký lọc được, RAM và CPU từng cửa sổ, thông báo ở khay, tự vào lại khi sập.</p></div>
-          <div class="feature-card"><h3>Server và game</h3><p>Tìm server đủ chỗ cho cả nhóm, Join bằng Job ID, lưu game yêu thích và xem lại server vừa chơi.</p></div>
-          <div class="feature-card"><h3>Máy đỡ lag</h3><p>FPS và đồ họa thấp riêng từng tài khoản, mở giãn cách từng cửa sổ.</p></div>
+          <div class="feature-card"><h3>Thao tác và theo dõi</h3><p>Âm theo ô, Hover nhận phím, Ctrl + 1…9, chụp ô, nhật ký lọc được, RAM và CPU từng cửa sổ, tự vào lại khi sập.</p></div>
+          <div class="feature-card"><h3>Server và game</h3><p>Tìm server đủ chỗ cho cả nhóm, Join bằng Job ID, xem lại server vừa chơi.</p></div>
+          <div class="feature-card"><h3>Giao diện mùa lễ</h3><p>Chủ đề, logo, dây trang trí và hiệu ứng đổi theo Noel, Tết, Hè, Trung Thu và Halloween.</p></div>
           <div class="feature-card"><h3>Sao lưu và điện thoại</h3><p>Sao lưu tài khoản bằng file mã hóa. App Android xem trạng thái (thử nghiệm, chưa thử trên máy thật).</p></div>
-          <div class="feature-card"><h3>Giao diện mùa lễ</h3><p>Logo, chủ đề và hiệu ứng đổi theo Noel, Tết, Hè, Trung Thu và Halloween.</p></div>
           <div class="feature-card"><h3>Riêng tư</h3><p>Ẩn danh che tên và avatar trên giao diện hub. Khung hình Roblox không được che.</p></div>
+          <div class="feature-card"><h3>Kéo thả chính xác hơn</h3><p>Ô bị che nhiều nhất là đích thả; ô trống cũng trượt theo và hình trang trí góc đi cùng ô.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ghi chú phiên bản (theo RELEASE_NOTES.md) -->
+    <section class="block" id="notes">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-eyebrow">Ghi chú phiên bản</div>
+          <h2>Bản cập nhật mới: đỡ khựng, chỉnh FPS/đồ họa, chặn Discord Overlay</h2>
+        </div>
+        <div class="notes">
+          <div class="feature-card"><h3>🎮 Cửa sổ Roblox và độ ổn định</h3><ul><li>Kiểm tra bằng IsWindow / IsHungAppWindow, gửi kích hoạt qua PostMessageW</li><li>Giấu sớm cửa sổ mới, khôi phục cửa sổ không được nhúng và nút taskbar</li><li>Mỗi nhịp nhúng tối đa một cửa sổ; nhịp focus 80 ms</li></ul></div>
+          <div class="feature-card"><h3>⚙️ FPS và đồ họa</h3><ul><li>Ba mức đồ họa, giới hạn FPS riêng từng acc, renderer dùng chung</li><li>Lưu bản gốc cấu hình Roblox để trả lại khi về mặc định hoặc thoát hub</li><li>Công tắc Xóa vân bề mặt; cửa sổ đang chạy cần mở lại</li></ul></div>
+          <div class="feature-card"><h3>🛡️ Discord Overlay</h3><ul><li>Tự tắt overlay cho Roblox trong cấu hình Discord nếu tìm thấy</li><li>Ẩn cửa sổ overlay của Discord, Discord PTB và Canary</li></ul></div>
+          <div class="feature-card"><h3>🎨 Giao diện và tài khoản</h3><ul><li>GPUI vẽ dây trang trí theo mùa và icon Nhật ký, Cài đặt; sidebar và vùng ô vẫn dùng Win32/GDI</li><li>Nhận diện tài khoản tốt hơn khi đăng xuất, đổi acc hoặc mở nhiều cửa sổ</li><li>Hoãn dựng lại danh sách trong lúc cuộn sidebar</li></ul></div>
         </div>
       </div>
     </section>
@@ -845,12 +922,15 @@
     loadGitHubReleases();
 
     // 2. Cửa sổ demo: bố cục và nhãn theo mã nguồn hub
+let ASSET='./assets/';
+{const probe=new Image();probe.onerror=()=>{ASSET=`https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/assets/`;
+ document.querySelectorAll('img[src^="./assets/"]').forEach(n=>n.src=n.getAttribute('src').replace('./assets/',ASSET));logos();draw()};probe.src='./assets/logo.png'}
 const app=document.getElementById('app'),vp=document.getElementById('demoViewport');
 const KEYS='hub bang o vien mem tx phu the nut nut2 ac on gr'.split(' ');
 const TH={system:'Theo hệ thống',light:'Sáng',dark:'Tối',oneDark:'One Dark Pro',tokyoNight:'Tokyo Night',nord:'Nord',catppuccinLatte:'Catppuccin Latte',noel:'Noel',tet:'Tết',he:'Mùa hè',trungthu:'Trung Thu',halloween:'Halloween'};
 const PAL={he:'e3f6fd fff8e8 f2fbff a9d8ea c6e6f2 0b3a53 4b7288 ffffff d5eff9 bce4f3 ff7a1a ffffff 1f9d63',trungthu:'181413 211c1a 1d1917 3d3430 564a43 f6eedd bcae9c 2a2421 302925 3d3430 e6bd6a 2a1d08 93c98a',halloween:'140d1f 1c122b 180f25 3d2a58 553a78 f6eeff baa8d0 271a3a 2e1f45 3c2959 ff8a1f 2a1200 86d46a',tet:'2a0c0e 3a1114 300e10 5c2226 7d3335 fff4dc dcb9a0 48171a 521b1e 682427 f2b632 3a0b0d 6fd08c',noel:'0f1a16 14241d 10201a 263d32 3a5646 f6f1e4 a9bcae 1b2f26 1f362b 2a4537 d6333f ffffff 4cc38a',dark:'0c0d10 14161b 11141c 282c37 323846 f3f4f6 8b93a3 1b1e25 1b1e25 242832 3b82f6 ffffff 34d399',light:'f1f5f9 ffffff f8fafc e2e8f0 cbd5e1 0f172a 56657a f1f5f9 f8fafc e2e8f0 2563eb ffffff 059669',oneDark:'1e222a 21252b 23272e 181a1f 3e4451 d7dae0 9da3af 2a2f38 2c313a 353b45 61afef 181a1f 98c379',nord:'2e3440 272c36 323946 222730 4c566a eceff4 a3b1c6 3b4252 3b4252 434c5e 88c0d0 2e3440 a3be8c',tokyoNight:'1a1b26 16161e 1f2335 13131a 3b4261 c0caf5 787c99 24283b 24283b 292e42 7aa2f7 16161e 9ece6a',catppuccinLatte:'eff1f5 e6e9ef f5f6fa ccd0da bcc0cc 4c4f69 6c6f85 e6e9ef dce0e8 ccd0da 1e66f5 ffffff 40a02b'};
 const P=[[1,1],[2,1],[2,2],[3,2],[3,3]],RES=['Theo ô','1280×720','1920×1080'];
-const S={auto:1,hover:1,vm:0,sound:0,lock:1,saver:0,rejoin:0,anon:0,upd:1,ram:0,snow:1,lights:1,bo:2,side:1,log:1,set:0,tab:0,res:2,pref:null,theme:'system',w:1,q:'',group:'',place:'',lt:'Tất cả',lq:'',max:null,swap:null,focus:0,pop:null,sets:[],timer:'',pin:'',fh:0,fo:0,status:'Sẵn sàng · cứ mở Roblox, cửa sổ sẽ tự vào đúng ô của hub',logs:[]};
+const S={auto:1,hover:1,vm:0,sound:0,lock:1,saver:0,rejoin:0,anon:0,upd:1,ram:0,snow:1,lights:1,bo:2,side:1,log:1,set:0,tab:0,res:2,pref:null,theme:'system',w:1,q:'',group:'',place:'',lt:'Tất cả',lq:'',job:'',common:{fps:0,preset:0},out:{fps:0,preset:0},ve:0,tex:0,stats:0,max:null,swap:null,focus:0,pop:null,sets:[],timer:'',pin:'',fh:0,fo:0,status:'Sẵn sàng · cứ mở Roblox, cửa sổ sẽ tự vào đúng ô của hub',logs:[]};
 let U=null;
 let accs=[1,2,3].map(i=>({id:i,name:'NguoiChoi_0'+i,group:i<2?'Chính':'Phụ',slot:i<3?i-1:null,note:'',t:Date.now()-(i<3?4-i:0)*60000})),ext=[{id:9,name:'NguoiChoi_09',slot:2,t:Date.now()-60000}],seq=4,drag=null;
 const esc=t=>String(t).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
@@ -864,16 +944,27 @@ const say=(t,k='Thông tin')=>{S.status=t;S.logs.push([new Date().toLocaleTimeSt
 const use=i=>['780 MB · 12%','760 MB · 10%','610 MB · 7%'][i%3];
 const mins=a=>Math.floor((Date.now()-a.t)/60000)+' phút';
 const shown=()=>accs.filter(a=>(!S.group||a.group===S.group)&&(a.name+a.group+a.note).toLowerCase().includes(S.q.toLowerCase()));
+const FPS=[0,15,30,60,120,144,240,9999],PRE=['do_hoa_theo','do_hoa_can_bang','do_hoa_sieu_nhe'],VE=['ve_tu_dong','ve_d3d11','ve_vulkan'],STATS=['FPS và tóm tắt (Shift+F5)','Đồ họa (Shift+F2)','Mạng (Shift+F3)','Vật lý (Shift+F4)','Bộ nhớ và chung (Shift+F1)'];
+const fpsName=f=>f===0?U.menu.fps_giu:f===9999?U.menu.fps_khong_gioi_han:f+' FPS';
+const fpsLabel=p=>{const f=!p.fps?'FPS':p.fps===9999?'Max FPS':p.fps+' FPS';return f+[' ▾',' · vừa',' · nhẹ'][p.preset||0]};
+const profOf=id=>id?accs.find(a=>a.id===id):S.out;
+const jobOk=()=>S.place&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(S.job.trim());
+const jobLine=()=>!S.place?'':!S.job.trim()?'Nhập Job ID để hiện nút Join':jobOk()?'Có server này · 7/30 người':'Job ID không đúng dạng';
 function open(a){if(!a||a.slot!==null||a.out)return;const i=free();if(i>8)return say('Hết slot (tối đa 9 cửa sổ)','Cảnh báo');a.slot=i;a.t=Date.now();S.max=null;say(`Đã nhúng Roblox vào Slot 0${i+1}`)}
 function need(){return Math.max(0,...all().map(a=>a.slot+1))}
 function grid(){let k=S.pref||0;while(k<4&&P[k][0]*P[k][1]<need())k++;return k}
 function slot(i,span){const a=at(i),c=S.swap!==null?'pick':'',st=span?'style="grid-column:1/3;justify-self:center;width:calc(50% - 4px)"':'';
  if(!a)return `<div class="slot ${c}" ${st} data-a="drop:${i}"><div class="game vacant"><span class="plus">+</span><b>SLOT 0${i+1}</b><small>${S.swap!==null?'Bấm vào đây để chuyển cửa sổ sang ô này':'Trống · mở Roblox sẽ tự nhúng vào đây'}</small></div></div>`;
  return `<div class="slot ${S.focus===i?'focus':c}" ${st} data-slot="${i}"><div class="head" data-head="${i}"><b class="no">SLOT 0${i+1}</b><b style="color:var(--tx)">${mask(a.name)}</b><span>▤ ${use(i)}<em>${mins(a)} · Đang chơi: Brookhaven RP</em>${S.sound?(S.focus===i?' 🔊':' 🔇'):''}</span>${b('shot:'+i,'Chụp')}${b('swap:'+i,'↻',S.swap===i?'ac':'')}${b('tach:'+i,'Tách')}${b('x:'+i,'✕')}</div><div class="game"><strong>Cửa sổ Roblox #${i+1}</strong><span class="pill">${S.res?'Giữ tỉ lệ 16:9':'Giãn đầy khung'}</span></div></div>`}
-function card(a,out){const on=a.slot!==null||a.out,no=a.slot===null?'':`Slot 0${a.slot+1} · `;return `<div class="card" ${out?'':`draggable="true" data-id="${a.id}"`}><div class="av">${S.anon?'?':esc(a.name.slice(-2))}</div><div class="info"><div>${on?`<span class="use">▤ ${use(a.id-1)}</span>`:''}<b>${mask(a.name)}</b></div><span class="sub">${on?`${no}${mins(a)} · Đang chơi: Brookhaven RP`:'Chưa mở'}</span><span>${!out&&a.group?`[${esc(a.group)}] `:''}${esc(a.note||'')}&nbsp;</span><div class="row">${out?b('kill:'+a.id,U.sidebar.dong):(on?b('',U.sidebar.dang_mo,'','disabled')+b('close:'+a.id,U.sidebar.dong):b('open:'+a.id,U.sidebar.mo,'ac'))+'<span style="flex:1"></span>'+b('m:fps'+a.id,a.fps?(a.fps===9999?'∞':a.fps)+' FPS':'FPS')+b('edit:'+a.id,U.sidebar.sua)+b('del:'+a.id,U.sidebar.xoa)}</div></div></div>`}
-function list(){const l=shown();return b('fh',`${S.fh?'▸':'▾'}  ${U.sidebar.ngan_hub} (${l.length})`,'fold')+(S.fh?'':l.map(a=>card(a)).join(''))+b('fo',`${S.fo?'▸':'▾'}  ${U.sidebar.ngan_ngoai} (${ext.length})`,'fold')+(S.fo?'':ext.map(a=>card(a,1)).join('')||'<span class="sub">Chưa có ai đang trong game</span>')}
+function card(a,out){const s=U.sidebar,on=a.slot!==null||a.out,no=a.slot===null?'':`Slot 0${a.slot+1} · `,join=jobOk()?b_('join:'+a.id,s.join,42,'ac'):'';
+ const btns=out?b_('job',s.lay_job,84)+b_('kill:'+a.id,s.dong,56)+join
+  :(on?b_('job',s.lay_job,72)+b_('close:'+a.id,s.dong,42)+join:b_('open:'+a.id,s.mo,44,'ac')+(jobOk()?b_('join:'+a.id,s.join,44,'ac'):''))+b_('edit:'+a.id,s.sua,40)+b_('del:'+a.id,s.xoa,40);
+ const note=[a.group?`[${esc(a.group)}]`:'',esc(a.note||'')].join(' ');
+ return `<div class="card" ${out?'':`draggable="true" data-id="${a.id}"`}><div class="av">${S.anon?'?':esc(a.name.slice(-2))}</div><b class="nm">${mask(a.name)}</b>${on?`<span class="use">▤ ${use(a.id-1)}</span>`:''}<span class="sub st">${on?`${no}${mins(a)} · Brookhaven RP`:'Chưa mở'}</span><span class="nt">${out?'':note}</span>${b('m:fps'+(out?0:a.id),fpsLabel(out?S.out:a),'fpsb')}<div class="btns">${btns}</div></div>`}
+const b_=(cmd,label,w,c='')=>b(cmd,label,c,`style="width:${w}px"`);
+function list(){const l=shown();return b('fh',`${S.fh?'▸':'▾'}  ${U.sidebar.ngan_hub} (${l.length})`,'fold')+(S.fh?'':l.map(a=>card(a)).join(''))+b('fo',`${S.fo?'▸':'▾'}  ${U.sidebar.ngan_ngoai} (${ext.length})`,'fold')+(S.fo?'':ext.map(a=>card(a,1)).join('')||`<span class="sub">${U.menu.chua_ai}</span>`)}
 function side(){const s=U.sidebar,f=S.q?[s.mo_loc,s.dong_loc]:S.group?[s.mo_nhom,s.dong_nhom]:[s.mo_tat_ca,s.dong_tat_ca],fl='style="flex:1"';
- return `<div class="side" style="width:${U.kich_thuoc.sidebar.rong[S.w]}px"><div class="row"><b style="flex:1">Tài khoản</b>${b('side','✕')}</div><div class="card info"><div class="thumb"></div><div><b>${S.place?'Game '+esc(S.place):'Chưa chọn game'}</b><br><span class="sub">Nhập ID ở thanh trên</span></div></div><div class="row r1">${b('add',s.them,'ac',fl)}${b('launch',s.mo_roblox,'',fl)}</div><div class="row r2">${b('all',f[0],'',fl)}${b('closeall',f[1],'',fl)}${b('m:group',s.nhom,'',fl)}${b('m:more','⋯')}</div><input id="q" placeholder="Gõ để lọc tài khoản, nhóm, ghi chú" value="${esc(S.q)}"><div class="list">${list()}</div></div>`}
+ return `<div class="side" style="width:${U.kich_thuoc.sidebar.rong[S.w]}px"><div class="row"><b style="flex:1">${S.group?'Nhóm: '+esc(S.group):'Tài khoản'}</b>${b('side','✕')}</div><div class="card info">${b('m:games','','thumb','aria-label="Game yêu thích"')}<div><b>${S.place?'Game '+esc(S.place):'Chưa chọn game'}</b><br><span class="sub">${S.place?'ID '+esc(S.place)+' · bấm ảnh để đổi':'Nhập ID ở thanh trên'}</span></div></div><input id="job" placeholder="Job ID server" value="${esc(S.job)}" ${S.place?'':'disabled'}><div class="jl">${jobLine()}</div><div class="row r1">${b('add',s.them,'ac',fl)}${b('launch',s.mo_roblox,'',fl)}</div><div class="row r2">${b('all',f[0],'',fl)}${b('closeall',f[1],'',fl)}${b('m:group',s.nhom,'',fl)}${b('m:more','⋯')}</div><input id="q" placeholder="Gõ để lọc tài khoản, nhóm, ghi chú" value="${esc(S.q)}"><div class="list">${list()}</div></div>`}
 const ICON=['<circle cx="9" cy="9" r="4.5" stroke-width="3"/><path stroke-width="3" d="M14.2 9h1.9M12.7 12.7l1.3 1.3M9 14.2v1.9M5.3 12.7L4 14M3.8 9H1.9M5.3 5.3L4 4M9 3.8V1.9M12.7 5.3L14 4"/>','<path d="M12 15.3L10.6 12.6 11 10.8 13.6 10.4 16 9A7 7 0 1 0 12 15.3"/><path stroke-width="2.8" d="M5.4 9.6h.01M7 5.7h.01M11.2 5.7h.01"/>','<path d="M2 4l6.5 5L2 14M10.5 14H16"/>','<path d="M9 2l7.6 13.4H1.4zM9 7.8v2M9 12.7h.01"/>','<path d="M3.4 8h11.2v8H3.4zM5.6 8V5.6a3.4 3.4 0 0 1 6.8 0V8M9 11.2v1.6"/>'];
 const opt=(t,s,c)=>`<div class="opt"><div><b>${t}</b>${s?`<br><span class="sub">${s}</span>`:''}</div>${c}</div>`;
 const sw=(k,t,s)=>opt(t,s,b('t:'+k,'<i></i>','sw '+(S[k]?'on':''),`aria-label="${t}"`));
@@ -883,15 +974,16 @@ const fill=(t,v)=>t.replace('{}',()=>v);
 const SW={tu_nhung:'auto',hover:'hover',chuot_ao:'vm',am_theo_o:'sound',khoa:'lock',tiet_kiem:'saver',vao_lai:'rejoin',an_danh:'anon'};
 function dialog(){const c=U.cai_dat,g=c.giao_dien,n=c.nhat_ky,w=c.giam_sat,m=c.bao_mat,body=[
 ()=>c.chung.filter(r=>SW[r.ma]).map(r=>sw(SW[r.ma],r.ten,r.ma==='chuot_ao'&&!S.res?c.chuot_ao_can_render:r.mo_ta)).join(''),
-()=>opt(fill(g.chu_de,TH[S.theme]||TH.system),g.chu_de_mo_ta,b('m:theme',g.chon))+opt(g.thu_muc,g.thu_muc_mo_ta,b('demo',g.mo))+opt(fill(g.bo_goc,g.ten_bo_goc[S.bo]),g.bo_goc_mo_ta,b('m:bo',g.chon))+opt(fill(g.sidebar,`${g.ten_rong[S.w]} (${U.kich_thuoc.sidebar.rong[S.w]})`),g.sidebar_mo_ta,b('m:width',g.chon))+sw('snow',sname(0),'Tự hiện theo mùa lễ')+sw('lights',sname(1),'Cả hình trang trí ở góc, tự hiện theo mùa lễ'),
+()=>opt(fill(g.chu_de,TH[S.theme]||TH.system),g.chu_de_mo_ta,b('m:theme',g.chon))+opt(g.thu_muc,g.thu_muc_mo_ta,b('demo',g.mo))+opt(fill(g.sidebar,`${g.ten_rong[S.w]} (${U.kich_thuoc.sidebar.rong[S.w]})`),g.sidebar_mo_ta,b('m:width',g.chon))+opt(fill(g.bo_goc,g.ten_bo_goc[S.bo]),g.bo_goc_mo_ta,b('m:bo',g.chon))+opt('Chỉ số trong game: '+(S.stats?STATS.filter((_,i)=>S.stats>>i&1).length+' bảng':'Tắt'),'Hub tự bật lại mỗi khi bạn vào server mới',b('m:stats',g.chon))+sw('snow',sname(0),'Tự hiện theo mùa lễ')+sw('lights',sname(1),'Cả hình trang trí ở góc, tự hiện theo mùa lễ'),
 ()=>sw('log',n.khung,n.khung_mo_ta)+opt(n.thu_muc,n.thu_muc_mo_ta,b('demo',n.mo))+opt(n.xoa,n.xoa_mo_ta,b('clear',n.nut_xoa)),
 ()=>opt(w.tieu_de,w.canh_bao_mo_ta,`<span class="row"><input id="ram" style="width:68px;text-align:center" value="${S.ram}"> GB ${b('m:ram','▾')}</span>`)+sw('upd',w.ban_moi,w.ban_moi_mo_ta),
-()=>opt(m.ma_pin,S.pin?(S.pinOff?m.dang_tat:m.dang_bat):m.chua_bat,b('pin',S.pin?m.doi:m.dat))+(S.pin?opt(m.khoa_pin,m.khoa_pin_mo_ta,b('pinlock',S.pinOff?'Bật':'Tắt'))+(S.pinOff?'':opt(m.khoa_ngay,m.khoa_mo_ta,b('hidehub',m.khoa))):'')+opt('Sao lưu tài khoản','File mã hóa bằng mật khẩu',b('backup','Tạo file'))+opt(m.dien_thoai,m.dien_thoai_mo_ta,b('phone','Xem'))];
+()=>opt(m.ma_pin,S.pin?(S.pinOff?m.dang_tat:m.dang_bat):m.chua_bat,b('pin',S.pin?m.doi:m.dat))+(S.pin?opt(m.khoa_pin,m.khoa_pin_mo_ta,b('pinlock',S.pinOff?'Bật':'Tắt'))+(S.pinOff?'':opt(m.khoa_ngay,m.khoa_mo_ta,b('hidehub',m.khoa))):'')+opt('Sao lưu tài khoản','File mã hóa bằng mật khẩu',b('backup','Tạo file'))+opt(m.khoi_phuc,m.khoi_phuc_mo_ta,b('demo',m.chon_file))+opt(m.dien_thoai,m.dien_thoai_mo_ta,b('phone','Xem'))];
  return `<div class="shade"><div class="dlg"><div class="row"><span style="flex:1">${c.tieu_de}</span>${b('set','⠿','x','aria-label="Đóng"')}</div><div class="nav">${c.trang.map((t,i)=>b('tab:'+i,`<svg viewBox="0 0 18 18">${ICON[i]}</svg>${t}`,S.tab===i?'on':'')).join('')}</div><div class="body"><b>${c.trang[S.tab]}</b>${body[S.tab]()}</div></div></div>`}
-const MORE={tim_server:'find',lich_su:'s:hist',gian_cach:'stagger',cookie:'paste',cai_dat:'set',cung_server:'s:join',chup:'shots',hen_gio:'s:timer',thoi_gian:'time',luu_bo:'save'};
-function items(m){const g=[...new Set(accs.map(a=>a.group).filter(Boolean))],T=U.menu;return {
+const MORE={fps:'s:common',ve:'s:ve',tim_server:'find',lich_su:'s:hist',gian_cach:'stagger',cookie:'paste',cai_dat:'set',cung_server:'s:join',chup:'shots',hen_gio:'s:timer',thoi_gian:'time',luu_bo:'save'};
+function items(m){const g=[...new Set(accs.map(a=>a.group).filter(Boolean))],T=U.menu;
+ if(m.startsWith('ctx')){const a=accs.find(z=>z.id===+m.slice(3)),on=a.slot!==null;return [[(on?'close:':'open:')+a.id,on?'Đóng Roblox':'Mở'],['edit:'+a.id,'Sửa'],['s:set'+a.id,'Nhóm ▸'],['m:fps'+a.id,'FPS và đồ họa'],['del:'+a.id,'Xóa',1]]}return {
  group:[['g:',T.tat_ca_tk],...g.map(x=>['g:'+x,x]),...accs.map(a=>['s:set'+a.id,fill(T.dat_nhom,mask(a.name))])],
- more:[...U.menu_them.filter(x=>MORE[x.ma]).map(x=>[MORE[x.ma],x.ten]),...S.sets.map((s,i)=>['load:'+i,fill(T.mo_bo,esc(s.n))]),...(S.sets.length?[['s:dels',T.xoa_bo]]:[])],
+ more:[...U.menu_them.filter(x=>MORE[x.ma]).map(x=>[MORE[x.ma],x.ten,x.vach]),...S.sets.map((s,i)=>['load:'+i,fill(T.mo_bo,esc(s.n))]),...(S.sets.length?[['s:dels',T.xoa_bo]]:[])],
  width:U.cai_dat.giao_dien.ten_rong.map((t,i)=>['w:'+i,(S.w===i?'✓ ':'')+`${t} (${U.kich_thuoc.sidebar.rong[i]})`]),
  ram:[0,1,1.5,2,3,4].map(x=>['ram:'+x,(S.ram===x?'✓ ':'')+(x?x+' GB':U.cai_dat.giam_sat.tat)]),
  bo:U.cai_dat.giao_dien.ten_bo_goc.map((t,i)=>['bo:'+i,(S.bo===i?'✓ ':'')+t]),
@@ -899,16 +991,21 @@ function items(m){const g=[...new Set(accs.map(a=>a.group).filter(Boolean))],T=U
  join:accs.filter(a=>a.slot!==null).map(a=>['join:'+a.id,mask(a.name)]),
  timer:[1,2,4].map(n=>['timer:'+n,fill(T.sau_gio,n)]).concat([['timer:0',T.tat_hen]]),
  hist:[['srv:a','Brookhaven RP · vừa xong'],['srv:b','Blox Fruits · 2 giờ trước']],
- fps:[0,15,30,60,120,144,240,9999].map(n=>[`fps:${m.slice(3)}:${n}`,n===0?'Theo Roblox':n===9999?'Không giới hạn':n+' FPS']),
+ fps:fpsItems('fps:'+m.slice(3)+':','pre:'+m.slice(3)+':',profOf(+m.slice(3))||{}),
+ common:[...fpsItems('cfps:','cpre:',S.common),['tex',(S.tex?'✓ ':'')+T.xoa_van,1]],
+ ve:VE.map((k,i)=>['rd:'+i,(S.ve===i?'✓ ':'')+T[k]]),
+ stats:STATS.map((t,i)=>['stat:'+i,(S.stats>>i&1?'✓ ':'')+t]),
+ games:S.favs?.length?S.favs.map(p=>['game:'+p,(S.place===p?'✓ ':'')+'Game '+esc(p)]):[['nogame',T.chua_co_game]],
  dels:S.sets.map((s,i)=>['dels:'+i,esc(s.n)])}[m.startsWith('fps')?'fps':m]||[...g.map(x=>[`to:${m.slice(3)}:${x}`,x]),['new:'+m.slice(3),T.nhom_moi],[`to:${m.slice(3)}:`,T.bo_nhom]]}
-const menu=(m,x,y)=>`<div class="pop" style="left:${x}px;top:${y}px">${items(m).map(i=>b(i[0],i[1])).join('')||'<span class="sub">Trống</span>'}</div>`;
+const fpsItems=(f,p,now)=>[...FPS.map(n=>[f+n,((now.fps||0)===n?'✓ ':'')+fpsName(n)]),...PRE.map((k,i)=>[p+i,((now.preset||0)===i?'✓ ':'')+U.menu[k],i===0])];
+const menu=(m,x,y)=>`<div class="pop" style="left:${x}px;top:${y}px">${items(m).map(i=>(i[2]?'<hr style="border:0;border-top:1px solid var(--mem);margin:3px 0">':'')+b(i[0],i[1])).join('')||'<span class="sub">Trống</span>'}</div>`;
 function lines(){return S.logs.filter(l=>(S.lt==='Tất cả'||l[2]===S.lt)&&l[1].toLowerCase().includes(S.lq.toLowerCase())).map(l=>`<div><time>${l[0]}</time>${hide(l[1])}</div>`).join('')}
 function draw(){if(!U)return;PAL[effective()].split(' ').forEach((c,i)=>app.style.setProperty('--'+KEYS[i],'#'+c));
  const {thanh_tren:T,dau_o:H,sidebar:D,the:C,cai_dat:G}=U.kich_thuoc;
  Object.entries({bar:T.cao,'bar-btn':T.cao-2*T.le_doc-1,head:H.cao,'side-pad':D.le,'side-btn':D.nut_cao,'side-btn2':D.nut_hang_hai_cao,card:C.cao,'card-btn':C.nut_cao,'dlg-w':G.rong,'dlg-h':G.cao,nav:G.menu_rong,row:G.dong_cao,row1:G.dong_don_cao,'row-gap':G.cach_dong}).forEach(([n,v])=>app.style.setProperty('--k-'+n,v+'px'));
  const k=grid(),[c,r]=P[k],one=S.max!==null&&at(S.max),n=need(),cells=one?[S.max]:[...Array(c*r).keys()].slice(0,k===2&&(n===2||n===3)?n:c*r),old=app.querySelector('.list')?.scrollTop;
  app.dataset.bo=S.bo;
- app.innerHTML=`<div class="tt"><img data-logo="ico" src="${logoSrc('ico')}" alt=""><b>Roblox Hub${window.hubVersion?' '+esc(window.hubVersion):''}${S.timer?' · đóng sau '+S.timer+' giờ':''}</b><span>⠿</span><span>⠿</span><span style="color:#bf616a">⠿</span></div><div class="bar"><input id="place" style="width:${U.kich_thuoc.thanh_tren.o_id_game}px" placeholder="Nhập ID hoặc link game" value="${esc(S.place)}"><div class="grp">${b('release',every().some(z=>z.out)?U.thanh_tren.nhung_lai:U.thanh_tren.tra_ra,'',nw('tra_ra'))}${b('res',(S.res?'● ':'')+U.thanh_tren.render+': '+(S.res?RES[S.res]:U.thanh_tren.theo_o),S.res?'rd':'',nw('render'))}</div><div class="grp">${b('side',U.thanh_tren.tai_khoan,'',nw('tai_khoan'))}</div><span style="flex:1"></span><div class="grp">${b('grid:',U.thanh_tren.luoi_tu_dong,S.pref===null?'ac':'',nw('luoi_tu_dong'))}${P.map((p,i)=>b('grid:'+i,p.join('×'),S.pref===i?'ac':'',nw('luoi')+(p[0]*p[1]<need()?' disabled':''))).join('')}</div>${b('log','<svg class="ic" viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l6.5 5L2 14M10.5 14H16"/></svg>','',nw('nhat_ky')+' aria-label="Nhật ký"')}${b('set','<svg class="ic" viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="4.5" stroke-width="3"/><path stroke-width="3" d="M14.2 9h1.9M12.7 12.7l1.3 1.3M9 14.2v1.9M5.3 12.7L4 14M3.8 9H1.9M5.3 5.3L4 4M9 3.8V1.9M12.7 5.3L14 4"/></svg>','',nw('cai_dat')+' aria-label="Cài đặt"')}</div><div class="mid"><div class="stage" style="grid-template:repeat(${one?1:r},1fr)/repeat(${one?1:c},1fr)">${cells.map((i,x)=>slot(i,cells.length===3&&k===2&&x===2)).join('')}</div>${S.side?side():''}</div>${S.log?`<div class="log"><div class="row"><b>Nhật ký</b>${['Tất cả','Thông tin','Cảnh báo','Lỗi'].map(t=>b('lt:'+t,t,S.lt===t?'ac':'')).join('')}<span style="flex:1"></span><input id="lq" style="width:188px" placeholder="Lọc dòng" value="${esc(S.lq)}">${b('copy','Chép')}${b('clear','Xóa')}${b('log','✕')}</div><div class="lines">${lines()}</div></div>`:''}<div class="stat"><i></i><span>${hide(S.status)}</span>${S.upd?b('demo','Có bản mới · bấm để xem trên GitHub'):''}<span>Lưới: ${S.pref===null&&!need()?'Auto':P[k].join('×')}  •  ${all().filter(a=>!a.out).length} cửa sổ Roblox</span></div>${S.set?dialog():''}${S.ask?asking():''}${S.pop?menu(S.pop.m,S.pop.x,S.pop.y)+(S.pop.sub?menu(S.pop.sub,S.pop.sx,S.pop.sy):''):''}`;
+ app.innerHTML=`<div class="tt"><img data-logo="ico" src="${logoSrc('ico')}" alt=""><b>Roblox Hub${window.hubVersion?' '+esc(window.hubVersion):''}${S.timer?' · đóng sau '+S.timer+' giờ':''}</b><span>⠿</span><span>⠿</span><span style="color:#bf616a">⠿</span></div><div class="bar"><input id="place" style="width:${U.kich_thuoc.thanh_tren.o_id_game}px" placeholder="Nhập ID hoặc link game" value="${esc(S.place)}"><div class="grp">${b('savegame',U.thanh_tren.luu,'',nw('luu_game'))}</div><div class="grp">${b('release',every().some(z=>z.out)?U.thanh_tren.nhung_lai:U.thanh_tren.tra_ra,'',nw('tra_ra'))}${b('res',(S.res?'● ':'')+U.thanh_tren.render+': '+(S.res?RES[S.res]:U.thanh_tren.theo_o),S.res?'rd':'',nw('render'))}</div><div class="grp">${b('side',U.thanh_tren.tai_khoan,'',nw('tai_khoan'))}</div><span style="flex:1"></span><div class="grp">${b('grid:',U.thanh_tren.luoi_tu_dong,S.pref===null?'ac':'',nw('luoi_tu_dong'))}${P.map((p,i)=>b('grid:'+i,p.join('×'),S.pref===i?'ac':'',nw('luoi')+(p[0]*p[1]<need()?' disabled':''))).join('')}</div>${b('log','<svg class="ic" viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l6.5 5L2 14M10.5 14H16"/></svg>','',nw('nhat_ky')+' aria-label="Nhật ký"')}${b('set','<svg class="ic" viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="4.5" stroke-width="3"/><path stroke-width="3" d="M14.2 9h1.9M12.7 12.7l1.3 1.3M9 14.2v1.9M5.3 12.7L4 14M3.8 9H1.9M5.3 5.3L4 4M9 3.8V1.9M12.7 5.3L14 4"/></svg>','',nw('cai_dat')+' aria-label="Cài đặt"')}</div><div class="mid"><div class="stage" style="grid-template:repeat(${one?1:r},1fr)/repeat(${one?1:c},1fr)">${cells.map((i,x)=>slot(i,cells.length===3&&k===2&&x===2)).join('')}</div>${S.side?side():''}</div>${S.log?`<div class="log"><div class="row"><b>Nhật ký</b>${['Tất cả','Thông tin','Cảnh báo','Lỗi'].map(t=>b('lt:'+t,t,S.lt===t?'ac':'')).join('')}<span style="flex:1"></span><input id="lq" style="width:188px" placeholder="Lọc dòng" value="${esc(S.lq)}">${b('copy','Chép')}${b('clear','Xóa')}${b('log','✕')}</div><div class="lines">${lines()}</div></div>`:''}<div class="stat"><i></i><span>${hide(S.status)}</span>${S.upd?b('demo','Có bản mới · bấm để xem trên GitHub'):''}<span>Lưới: ${S.pref===null&&!need()?'Auto':P[k].join('×')}  •  ${all().filter(a=>!a.out).length} cửa sổ Roblox</span></div>${S.set?dialog():''}${S.ask?asking():''}${S.pop?menu(S.pop.m,S.pop.x,S.pop.y)+(S.pop.sub?menu(S.pop.sub,S.pop.sx,S.pop.sy):''):''}`;
  app.append(fx);
  decorate();
  phone();
@@ -929,17 +1026,19 @@ function season(){if(preview)return preview==='none'?'':preview;const d=new Date
   const today=from.length>5?full:md,f=+from.replace(/-/g,''),t=+to.replace(/-/g,'');
   if(f<=t?today>=f&&today<=t:today>=f||today<=t)return name}
  return ''}
-function logoSrc(kind){const m=LOGO[season()];return kind==='png'?`./assets/${m?'Logo'+m:'logo'}.png`:`./assets/icon${m||''}.ico`}
+function logoSrc(kind){const m=LOGO[season()];return kind==='png'?`${ASSET}${m?'Logo'+m:'logo'}.png`:`${ASSET}icon${m||''}.ico`}
+function bannerSrc(){const m=LOGO[season()];return `${ASSET}${m?'Banner'+m:'Banner'}.png`}
 function logos(){document.querySelectorAll('[data-logo]').forEach(n=>{const src=logoSrc(n.dataset.logo);if(n.getAttribute('src')!==src)n.setAttribute('src',src)});
+ document.querySelectorAll('[data-banner="seasonal"]').forEach(n=>{const src=bannerSrc();if(n.getAttribute('src')!==src)n.setAttribute('src',src)});
  const icon=document.querySelector('link[rel=icon]'),href=logoSrc('ico');if(icon.getAttribute('href')!==href)icon.setAttribute('href',href)}
 const SPR={"banh": [158, 152], "bi_ngo": [162, 144], "bong": [155, 151], "ca_chep": [148, 161], "canh_dao": [162, 144], "canh_mai": [165, 146], "cay": [117, 158], "chuong": [164, 152], "dau_lau": [112, 136], "den_sao": [128, 161], "doi": [168, 71], "dua_hau": [159, 85], "goc_dua": [141, 149], "goc_noel": [157, 140], "holly": [149, 120], "kem": [106, 156], "keo": [97, 150], "lixi": [158, 143], "ma": [107, 141], "mang_nhen": [172, 161], "mat_troi": [169, 159], "mu": [166, 123], "mu_phu_thuy": [161, 150], "nhen": [126, 161], "phao": [79, 161], "qua": [126, 119], "sao_bien": [153, 147], "tho": [114, 161], "thoi_vang": [155, 88], "xu": [162, 155]};
-const UI_EMBED={"kich_thuoc":{"thanh_tren":{"cao":56,"le_doc":11,"o_id_game":220,"cach_nut":8,"nut":{"luu_game":56,"tra_ra":112,"render":168,"tai_khoan":130,"luoi_tu_dong":60,"luoi":52,"nhat_ky":46,"cai_dat":44}},"dau_o":{"cao":30},"sidebar":{"rong":[380,420,460],"le":14,"nut_cao":36,"nut_hang_hai_cao":32},"the":{"cao":96,"nut_cao":28},"cai_dat":{"rong":640,"cao":624,"menu_rong":166,"dong_cao":48,"dong_don_cao":40,"cach_dong":8}},"thanh_tren":{"luu":"Lưu","nhung_lai":"Nhúng lại","tra_ra":"Trả tất cả ra","render":"Render","theo_o":"Theo ô","tai_khoan":"Tài khoản","luoi_tu_dong":"Auto"},"sidebar":{"them":"+ Thêm tài khoản","mo_roblox":"Mở Roblox","mo_tat_ca":"Mở tất cả","dong_tat_ca":"Đóng tất cả","mo_loc":"Mở đã lọc","dong_loc":"Đóng đã lọc","mo_nhom":"Mở nhóm","dong_nhom":"Đóng nhóm","nhom":"Nhóm ▾","ngan_hub":"Tài khoản trong hub","ngan_ngoai":"Mở bằng Roblox","mo":"Mở","join":"Join","lay_job":"Lấy Job ID","dang_mo":"Đang mở","dong":"Đóng","sua":"Sửa","xoa":"Xóa","dang_nhap_lai":"Đăng nhập lại"},"menu_them":[{"ma":"cookie","ten":"Dán cookie từ clipboard"},{"ma":"cai_dat","ten":"Cài đặt…"},{"ma":"cung_server","ten":"Vào cùng server ▸","vach":true},{"ma":"tim_server","ten":"Tìm server đủ chỗ cho các acc đang hiện"},{"ma":"lich_su","ten":"Server vừa chơi ▸"},{"ma":"gian_cach","ten":"Mở giãn cách (đợi vào game)"},{"ma":"chup","ten":"Chụp tất cả ô"},{"ma":"hen_gio","ten":"Hẹn giờ đóng Roblox ▸"},{"ma":"thoi_gian","ten":"Thời gian chơi…"},{"ma":"luu_bo","ten":"Lưu bộ làm việc đang mở…","vach":true}],"o_nhap":{"hoan_tac":"Hoàn tác","cat":"Cắt","chep":"Sao chép","dan":"Dán","xoa":"Xóa","chon_het":"Chọn tất cả"},"menu":{"chua_ai":"Chưa có ai đang trong game","sau_gio":"Sau {} giờ","tat_hen":"Tắt hẹn giờ","mo_bo":"Mở bộ: {}","xoa_bo":"Xóa bộ làm việc ▸","tat_ca_tk":"Tất cả tài khoản","dat_nhom":"Đặt nhóm cho {} ▸","nhom_moi":"Nhóm mới…","bo_nhom":"Bỏ khỏi nhóm","chua_co_server":"Chưa có server nào","fps_giu":"Theo Roblox","fps_khong_gioi_han":"Không giới hạn","do_hoa_thap":"Đồ họa thấp","them_yeu_thich":"Thêm game đang chọn vào yêu thích","bo_yeu_thich":"Bỏ khỏi yêu thích ▸","chua_co_game":"Chưa có game. Nhập ID ở thanh trên"},"cai_dat":{"tieu_de":"Cài đặt","trang":["Chung","Giao diện","Nhật ký","Giám sát","Bảo mật"],"chung":[{"ma":"tu_nhung","ten":"Tự nhúng","mo_ta":"Cửa sổ Roblox mới tự vào ô"},{"ma":"hover","ten":"Hover","mo_ta":"Ô đang rê chuột vào nhận phím"},{"ma":"chuot_ao","ten":"Chuột ảo","mo_ta":"Dùng chuột trên cửa sổ thu nhỏ"},{"ma":"am_theo_o","ten":"Âm theo ô","mo_ta":"Chỉ ô đang rê chuột có tiếng"},{"ma":"khoa","ten":"Khóa","mo_ta":"Cho phép mở nhiều cửa sổ Roblox"},{"ma":"tiet_kiem","ten":"Tiết kiệm","mo_ta":"Giảm tải cho máy khi mở nhiều cửa sổ"},{"ma":"vao_lai","ten":"Tự vào lại","mo_ta":"Mở lại tài khoản khi bị văng"},{"ma":"an_danh","ten":"Ẩn danh","mo_ta":"Che tên và ảnh tài khoản trong hub"}],"chuot_ao_can_render":"Cần bật Render trên thanh công cụ trước","giao_dien":{"chu_de":"Chủ đề: {}","chu_de_mo_ta":"Lấy từ các file trong thư mục theme","chon":"Chọn ▾","thu_muc":"Thư mục theme","thu_muc_mo_ta":"Sửa màu hoặc thêm chủ đề mới","mo":"Mở","bo_goc":"Bo góc: {}","bo_goc_mo_ta":"Áp dụng cho ô, thẻ, nút, menu và cửa sổ","ten_bo_goc":["Vuông","Bo nhẹ","Bo tròn"],"sidebar":"Sidebar: {}","sidebar_mo_ta":"Độ rộng khung tài khoản bên phải","ten_rong":["Vừa","Rộng","Rất rộng"]},"nhat_ky":{"khung":"Khung nhật ký","khung_mo_ta":"Hiện ở cuối cửa sổ hub","thu_muc":"Thư mục log","thu_muc_mo_ta":"Nơi chứa roblox-hub.log","mo":"Mở","xoa":"Xóa nhật ký","xoa_mo_ta":"Giữ lại roblox-hub-crash.log","nut_xoa":"Xóa"},"giam_sat":{"canh_bao_mo_ta":"Gõ số GB rồi Enter · 0 = tắt","tieu_de":"Cảnh báo RAM","tat":"Tắt","ban_moi":"Báo bản mới","ban_moi_mo_ta":"Hỏi GitHub lúc mở hub và 6 giờ một lần"},"bao_mat":{"ma_pin":"Mã PIN","dang_bat":"Đang bật: hỏi khi mở hub","chua_bat":"Chỉ ngăn người dùng chung máy bấm vào hub","doi":"Đổi","dat":"Đặt","dang_tat":"Đã đặt, khóa đang tắt","khoa_pin":"Khóa PIN","khoa_pin_mo_ta":"Tắt thì vẫn giữ mã PIN để bật lại","khoa_ngay":"Khóa ngay","khoa_mo_ta":"Ẩn hub xuống khay","khoa":"Khóa","dien_thoai":"Điện thoại Android","dien_thoai_mo_ta":"Xem trạng thái qua Wi-Fi hoặc Tailscale","dien_thoai_can_pin":"Bấm công tắc để đặt mã PIN trước","dieu_khien":"Cho điện thoại điều khiển","dieu_khien_mo_ta":"Công tắc, chủ đề, mở, đóng và xóa tài khoản","ma_hub":"Mã hub: {}","ma_hub_mo_ta":"Nhập mã này và PIN trên điện thoại","da_ghep":"Điện thoại đã ghép: {}","da_ghep_mo_ta":"Bỏ ghép thì phải ghép lại từ đầu","bo_het":"Bỏ hết","sao_luu":"Sao lưu tài khoản","sao_luu_mo_ta":"File mã hóa bằng mật khẩu","tao_file":"Tạo file","khoi_phuc":"Khôi phục tài khoản","khoi_phuc_mo_ta":"Đọc file sao lưu từ máy khác","chon_file":"Chọn file"}}};
+const UI_EMBED={"kich_thuoc":{"thanh_tren":{"cao":56,"le_doc":11,"o_id_game":220,"cach_nut":8,"nut":{"luu_game":56,"tra_ra":112,"render":168,"tai_khoan":130,"luoi_tu_dong":60,"luoi":52,"nhat_ky":46,"cai_dat":44}},"dau_o":{"cao":30},"sidebar":{"rong":[380,420,460],"le":14,"nut_cao":36,"nut_hang_hai_cao":32},"the":{"cao":96,"nut_cao":28},"cai_dat":{"rong":640,"cao":624,"menu_rong":166,"dong_cao":48,"dong_don_cao":40,"cach_dong":8}},"thanh_tren":{"luu":"Lưu","nhung_lai":"Nhúng lại","tra_ra":"Trả tất cả ra","render":"Render","theo_o":"Theo ô","tai_khoan":"Tài khoản","luoi_tu_dong":"Auto"},"sidebar":{"them":"+ Thêm tài khoản","mo_roblox":"Mở Roblox","mo_tat_ca":"Mở tất cả","dong_tat_ca":"Đóng tất cả","mo_loc":"Mở đã lọc","dong_loc":"Đóng đã lọc","mo_nhom":"Mở nhóm","dong_nhom":"Đóng nhóm","nhom":"Nhóm ▾","ngan_hub":"Tài khoản trong hub","ngan_ngoai":"Mở bằng Roblox","mo":"Mở","join":"Join","lay_job":"Lấy Job ID","dang_mo":"Đang mở","dong":"Đóng","sua":"Sửa","xoa":"Xóa","dang_nhap_lai":"Đăng nhập lại"},"menu_them":[{"ma":"cookie","ten":"Dán cookie từ clipboard"},{"ma":"cai_dat","ten":"Cài đặt…"},{"ma":"fps","ten":"FPS và đồ họa ▸"},{"ma":"ve","ten":"Renderer (mọi acc) ▸"},{"ma":"cung_server","ten":"Vào cùng server ▸","vach":true},{"ma":"tim_server","ten":"Tìm server đủ chỗ cho các acc đang hiện"},{"ma":"lich_su","ten":"Server vừa chơi ▸"},{"ma":"gian_cach","ten":"Mở giãn cách (đợi vào game)"},{"ma":"chup","ten":"Chụp tất cả ô"},{"ma":"hen_gio","ten":"Hẹn giờ đóng Roblox ▸"},{"ma":"thoi_gian","ten":"Thời gian chơi…"},{"ma":"luu_bo","ten":"Lưu bộ làm việc đang mở…","vach":true}],"o_nhap":{"hoan_tac":"Hoàn tác","cat":"Cắt","chep":"Sao chép","dan":"Dán","xoa":"Xóa","chon_het":"Chọn tất cả"},"menu":{"chua_ai":"Chưa có ai đang trong game","sau_gio":"Sau {} giờ","tat_hen":"Tắt hẹn giờ","mo_bo":"Mở bộ: {}","xoa_bo":"Xóa bộ làm việc ▸","tat_ca_tk":"Tất cả tài khoản","dat_nhom":"Đặt nhóm cho {} ▸","nhom_moi":"Nhóm mới…","bo_nhom":"Bỏ khỏi nhóm","chua_co_server":"Chưa có server nào","fps_giu":"Theo Roblox","fps_khong_gioi_han":"Không giới hạn","do_hoa_theo":"Đồ họa: theo Roblox","do_hoa_can_bang":"Đồ họa: cân bằng","do_hoa_sieu_nhe":"Đồ họa: siêu nhẹ","xoa_van":"Xóa vân bề mặt","ve_tu_dong":"Tự động","ve_d3d11":"DirectX 11","ve_vulkan":"Vulkan","them_yeu_thich":"Thêm game đang chọn vào yêu thích","bo_yeu_thich":"Bỏ khỏi yêu thích ▸","chua_co_game":"Chưa có game. Nhập ID ở thanh trên"},"cai_dat":{"tieu_de":"Cài đặt","trang":["Chung","Giao diện","Nhật ký","Giám sát","Bảo mật"],"chung":[{"ma":"tu_nhung","ten":"Tự nhúng","mo_ta":"Cửa sổ Roblox mới tự vào ô"},{"ma":"hover","ten":"Hover","mo_ta":"Ô đang rê chuột vào nhận phím"},{"ma":"chuot_ao","ten":"Chuột ảo","mo_ta":"Dùng chuột trên cửa sổ thu nhỏ"},{"ma":"am_theo_o","ten":"Âm theo ô","mo_ta":"Chỉ ô đang rê chuột có tiếng"},{"ma":"khoa","ten":"Khóa","mo_ta":"Cho phép mở nhiều cửa sổ Roblox"},{"ma":"tiet_kiem","ten":"Tiết kiệm","mo_ta":"Giảm tải cho máy khi mở nhiều cửa sổ"},{"ma":"vao_lai","ten":"Tự vào lại","mo_ta":"Mở lại tài khoản khi bị văng"},{"ma":"an_danh","ten":"Ẩn danh","mo_ta":"Che tên và ảnh tài khoản trong hub"}],"chuot_ao_can_render":"Cần bật Render trên thanh công cụ trước","giao_dien":{"chu_de":"Chủ đề: {}","chu_de_mo_ta":"Lấy từ các file trong thư mục theme","chon":"Chọn ▾","thu_muc":"Thư mục theme","thu_muc_mo_ta":"Sửa màu hoặc thêm chủ đề mới","mo":"Mở","bo_goc":"Bo góc: {}","bo_goc_mo_ta":"Áp dụng cho ô, thẻ, nút, menu và cửa sổ","ten_bo_goc":["Vuông","Bo nhẹ","Bo tròn"],"sidebar":"Sidebar: {}","sidebar_mo_ta":"Độ rộng khung tài khoản bên phải","ten_rong":["Vừa","Rộng","Rất rộng"]},"nhat_ky":{"khung":"Khung nhật ký","khung_mo_ta":"Hiện ở cuối cửa sổ hub","thu_muc":"Thư mục log","thu_muc_mo_ta":"Nơi chứa roblox-hub.log","mo":"Mở","xoa":"Xóa nhật ký","xoa_mo_ta":"Giữ lại roblox-hub-crash.log","nut_xoa":"Xóa"},"giam_sat":{"canh_bao_mo_ta":"Gõ số GB rồi Enter · 0 = tắt","tieu_de":"Cảnh báo RAM","tat":"Tắt","ban_moi":"Báo bản mới","ban_moi_mo_ta":"Hỏi GitHub lúc mở hub và 6 giờ một lần"},"bao_mat":{"ma_pin":"Mã PIN","dang_bat":"Đang bật: hỏi khi mở hub","chua_bat":"Chỉ ngăn người dùng chung máy bấm vào hub","doi":"Đổi","dat":"Đặt","dang_tat":"Đã đặt, khóa đang tắt","khoa_pin":"Khóa PIN","khoa_pin_mo_ta":"Tắt thì vẫn giữ mã PIN để bật lại","khoa_ngay":"Khóa ngay","khoa_mo_ta":"Ẩn hub xuống khay","khoa":"Khóa","dien_thoai":"Điện thoại Android","dien_thoai_mo_ta":"Xem trạng thái qua Wi-Fi hoặc Tailscale","dien_thoai_can_pin":"Bấm công tắc để đặt mã PIN trước","dieu_khien":"Cho điện thoại điều khiển","dieu_khien_mo_ta":"Công tắc, chủ đề, mở, đóng và xóa tài khoản","ma_hub":"Mã hub: {}","ma_hub_mo_ta":"Nhập mã này và PIN trên điện thoại","da_ghep":"Điện thoại đã ghép: {}","da_ghep_mo_ta":"Bỏ ghép thì phải ghép lại từ đầu","bo_het":"Bỏ hết","sao_luu":"Sao lưu tài khoản","sao_luu_mo_ta":"File mã hóa bằng mật khẩu","tao_file":"Tạo file","khoi_phuc":"Khôi phục tài khoản","khoi_phuc_mo_ta":"Đọc file sao lưu từ máy khác","chon_file":"Chọn file"}}};
 Object.assign(PAL,{"lavenderMist": "f4f1fa eae5f5 faf8fe d8d0ea c2b7db 251e38 60567a ece7f6 e2dcf2 d2c9e8 7c3aed ffffff 0d9488", "solarizedLight": "fdf6e3 eee8d5 fefbf0 dcd5c1 c8c0ab 073642 586e75 eee8d5 e5dec9 d8d0b8 268bd2 fdf6e3 859900", "noel": "0f1a16 14241d 10201a 263d32 3a5646 f6f1e4 a9bcae 1b2f26 1f362b 2a4537 d6333f ffffff 4cc38a", "dracula": "282a36 21222c 2f313e 191a21 44475a f8f8f2 9ea8c4 343746 343746 44475a bd93f9 191a21 50fa7b", "monokaiPro": "2d2a2e 221f22 363237 19171a 4d474f fcfcfa a59fa8 3b373d 403b42 524c54 ff9e64 19171a a9dc76", "halloween": "140d1f 1c122b 180f25 3d2a58 553a78 f6eeff baa8d0 271a3a 2e1f45 3c2959 ff8a1f 2a1200 86d46a", "retroTerminal": "09120d 060d09 0e1a13 172b20 244232 c8f7dc 73a88a 101f17 14261c 1d3628 22c55e 060d09 34d399", "rosePineDawn": "faf4ed f2e9e1 fffaf3 dfdad9 cecacd 575279 797593 f2e9e1 ece3da e2d7cc b4637a fffaf3 286983", "dark": "0c0d10 14161b 11141c 282c37 323846 f3f4f6 8b93a3 1b1e25 1b1e25 242832 3b82f6 ffffff 34d399", "light": "f1f5f9 ffffff f8fafc e2e8f0 cbd5e1 0f172a 56657a f1f5f9 f8fafc e2e8f0 2563eb ffffff 059669", "oledPitch": "000000 07080a 0b0d10 171a21 262c38 f4f6fb 8d96a8 0e1015 12151c 1a1e28 00e5ff 000000 00e676", "mintCream": "eef7f4 e1f0eb f7fcfa c8dfd7 aecbc1 132a24 496b61 e5f2ed d8ebe4 c5dfd6 0d9488 ffffff 16a34a", "gruvboxDark": "282828 1d2021 32302f 17191a 504945 ebdbb2 a89984 3c3836 3c3836 504945 fabd2f 1d2021 b8bb26", "tokyoNight": "1a1b26 16161e 1f2335 13131a 3b4261 c0caf5 787c99 24283b 24283b 292e42 7aa2f7 16161e 9ece6a", "cyberpunkNeon": "120d1d 0c0814 191229 2b1e45 45306e f7f2ff b0a3cc 1f1633 24193b 322252 fce300 120d1d 00f5d4", "mochaEspresso": "201915 17120f 29201b 382b24 524036 f3e9e2 b9a496 30251f 382b24 4a3930 d4a373 17120f 95b889", "tet": "2a0c0e 3a1114 300e10 5c2226 7d3335 fff4dc dcb9a0 48171a 521b1e 682427 f2b632 3a0b0d 6fd08c", "matchaZen": "18201b 121814 1e2822 2a382f 3d5044 e6efe9 9cb0a3 222d26 27342c 334439 8fd19e 121814 6ee7b7", "icebergFrost": "eef3f8 e3ebf3 f8fafd cfdbe7 b6c7d9 162230 50647a e5edf5 dce6f0 c9d7e6 0284c7 ffffff 059669", "catppuccinMocha": "1e1e2e 181825 242437 11111b 45475a cdd6f4 9399b2 313244 313244 45475a 89b4fa 11111b a6e3a1", "sunsetEmber": "221618 191012 2b1c1f 3b2529 57373d fbe9e7 c7a5a0 332024 3d262b 523339 ff7043 191012 81c784", "catppuccinLatte": "eff1f5 e6e9ef f5f6fa ccd0da bcc0cc 4c4f69 6c6f85 e6e9ef dce0e8 ccd0da 1e66f5 ffffff 40a02b", "oneDark": "1e222a 21252b 23272e 181a1f 3e4451 d7dae0 9da3af 2a2f38 2c313a 353b45 61afef 181a1f 98c379", "nord": "2e3440 272c36 323946 222730 4c566a eceff4 a3b1c6 3b4252 3b4252 434c5e 88c0d0 2e3440 a3be8c", "he": "e3f6fd fff8e8 f2fbff a9d8ea c6e6f2 0b3a53 4b7288 ffffff d5eff9 bce4f3 ff7a1a ffffff 1f9d63", "trungthu": "181413 211c1a 1d1917 3d3430 564a43 f6eedd bcae9c 2a2421 302925 3d3430 e6bd6a 2a1d08 93c98a"});Object.assign(TH,{"lavenderMist": "Lavender Mist", "solarizedLight": "Solarized Light", "noel": "Noel", "dracula": "Dracula", "monokaiPro": "Monokai Pro", "halloween": "Halloween", "retroTerminal": "Retro Terminal", "rosePineDawn": "Rosé Pine Dawn", "dark": "Tối", "light": "Sáng", "oledPitch": "OLED Pitch", "mintCream": "Mint Cream", "gruvboxDark": "Gruvbox Dark", "tokyoNight": "Tokyo Night", "cyberpunkNeon": "Cyberpunk Neon", "mochaEspresso": "Mocha Espresso", "tet": "Tết", "matchaZen": "Matcha Zen", "icebergFrost": "Iceberg Frost", "catppuccinMocha": "Catppuccin Mocha", "sunsetEmber": "Sunset Ember", "catppuccinLatte": "Catppuccin Latte", "oneDark": "One Dark Pro", "nord": "Nord", "he": "Mùa hè", "trungthu": "Trung Thu"});
 // ── Hiệu ứng và hình trang trí theo mùa, chuyển từ src/snow.rs, src/decor.rs, src/banner.rs ──
 const TAU=Math.PI*2,SEASONAL=['noel','tet','he','trungthu','halloween'];
 // Chủ đề mùa chỉ mở đúng mùa; "Theo hệ thống" đến mùa nào dùng màu mùa đó (src/theme.rs).
 function effective(){let t=S.theme;const m=season();if(SEASONAL.includes(t)&&t!==m)t='system';
- if(t==='system')t=m||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');return PAL[t]?t:'dark'}
+ if(t==='system')t=m||(preview==='none'?'dark':0)||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');return PAL[t]?t:'dark'}
 const themeList=()=>{const top=['system','light','dark','oneDark','tokyoNight'];return Object.keys(TH).filter(k=>!SEASONAL.includes(k)||k===season()).sort((a,b)=>(top.indexOf(a)+99)%99-(top.indexOf(b)+99)%99)};
 const colors=()=>Object.fromEntries(PAL[effective()].split(' ').map((c,i)=>[KEYS[i],'#'+c]));
 const isDark=()=>{const n=parseInt(colors().hub.slice(1),16);return ((n>>16&255)*3+(n>>8&255)*6+(n&255))/10<=150};
@@ -955,7 +1054,7 @@ const SETS={
  trungthu:{tl:null,tr:it('ca_chep',100),bl:[it('tho',90),it('banh',54)],br:[it('den_sao',80),it('banh',58)],head:[it('banh',28),it('den_sao',36),it('ca_chep',36)],side:[it('tho',26),it('banh',24)],log:[it('banh',40),it('tho',40)],hang:[['den_sao',68],['ca_chep',72]],stand:[['tho',90],['banh',56],['banh',44]]},
  halloween:{tl:it('mang_nhen',140),tr:it('mang_nhen',140,1),bl:[it('bi_ngo',92),it('dau_lau',46)],br:[it('bi_ngo',74),it('ma',52)],head:[it('doi',40),it('bi_ngo',36),it('doi',40,1)],side:[it('mu_phu_thuy',30),it('ma',22)],log:[it('ma',34),it('bi_ngo',46)],hang:[['nhen',52],['doi',62]],stand:[['bi_ngo',92],['ma',58],['bi_ngo',62],['dau_lau',46]]}};
 const hOf=(n,w)=>w*SPR[n][1]/SPR[n][0];
-function put(parent,name,w,x,y,mirror,turn){if(!parent||w<=0)return;const i=document.createElement('img');i.className='dc';i.alt='';i.src=`./assets/trang_tri/${name}.png`;
+function put(parent,name,w,x,y,mirror,turn){if(!parent||w<=0)return;const i=document.createElement('img');i.className='dc';i.alt='';i.src=`${ASSET}trang_tri/${name}.png`;
  i.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${hOf(name,w)}px;transform:${turn?'rotate(45deg)':''}${mirror?' scaleX(-1)':''}`;parent.append(i)}
 const newYear=()=>{if(preview==='tet')return 2027;if(preview)return 0;const d=new Date(),day=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate());
  for(const l of lich.split('\n')){const [n,f]=l.trim().split(/\s+/);if(n!=='tet')continue;const since=Math.round((day-Date.parse(f))/864e5),y=+f.slice(0,4);const first=y>=2033&&y<=2048&&![2039,2040,2041].includes(y)?5:6;if(since===first&&d.getHours()>=20||since>first&&since<=9)return y}return 0};
@@ -1099,7 +1198,7 @@ function decoratePhone(){const set=SETS[season()],head=ph.querySelector('.ph-hea
  if(foot){let right=foot.offsetWidth,x=0;for(const [n,w0,m] of set.log){const w=w0*.8;right-=w;put(foot,n,w,right,78-hOf(n,w),m);right-=4}
   for(const [n,w0] of set.stand.slice(0,3)){const w=w0*.6;if(x+w>right-12)break;put(foot,n,w,x,78-hOf(n,w));x+=w+6}}}
 function pickSeason(v){preview=v;S.theme='system';S.snow=S.lights=1;S.pop=null;PH.pick=false;
- document.querySelectorAll('[data-mua]').forEach(n=>n.setAttribute('aria-pressed',n.dataset.mua===v));logos();draw()}
+ document.querySelectorAll('[data-mua]').forEach(n=>n.setAttribute('aria-pressed',n.dataset.mua===v));logos();themePage();draw()}
 document.querySelectorAll('[data-mua]').forEach(n=>n.onclick=()=>pickSeason(n.dataset.mua));
 function place(el){const r=app.getBoundingClientRect(),k=r.width/2032,e=el.getBoundingClientRect();return{l:(e.left-r.left)/k,r:(e.right-r.left)/k,t:(e.top-r.top)/k,b:(e.bottom-r.top)/k}}
 function ask(msg,ok,val){S.pop=null;S.ask={msg,ok,val};draw();app.querySelector('#ans')?.focus()}
@@ -1115,7 +1214,7 @@ function act(cmd,el){if(cmd==='ok'||cmd==='no'){const q=S.ask,v=app.querySelecto
  else if(a==='new')return ask('Tên nhóm mới',n=>{if(n)u.group=n},'');
  else if(a==='res'){S.res=(S.res+1)%3;if(!S.res)S.vm=0;say('Render: '+RES[S.res])}
  else if(a==='grid'){S.pref=v===''?null:i;S.max=null}
- else if(a==='add'){const n=seq++;accs.push({id:n,name:'NguoiChoi_0'+n,group:'',slot:null,note:'',t:0});say('Đã thêm tài khoản NguoiChoi_0'+n)}
+ else if(a==='add'){const n=seq++;accs.push({id:n,name:'NguoiChoi_0'+n,group:'',slot:null,note:'',t:0,...S.common});say('Đã thêm tài khoản NguoiChoi_0'+n)}
  else if(a==='launch'){const s=free();if(s<9){const n=seq++;ext.push({id:n,name:'NguoiChoi_0'+n,slot:s,t:Date.now()});say(`Đã nhúng Roblox vào Slot 0${s+1}`)}}
  else if(a==='open')open(u);else if(a==='all')shown().forEach(open);
  else if(a==='close'){u.slot=null;u.out=false;S.max=null;say('Đã đóng 1 cửa sổ Roblox')}
@@ -1128,8 +1227,16 @@ function act(cmd,el){if(cmd==='ok'||cmd==='no'){const q=S.ask,v=app.querySelecto
  else if(a==='shot'||a==='shots')say('Đã chụp vào Pictures\\RobloxHub (mô phỏng)');
  else if(a==='edit')return ask('Ghi chú (đừng ghi mật khẩu)',n=>u.note=n,u.note);
  else if(a==='del')return ask(`Xóa tài khoản ${mask(u.name)} khỏi hub?`,()=>{accs=accs.filter(z=>z!==u);if(u.slot!==null||u.out)ext.push(u);say('Đã xóa '+u.name)});
- else if(a==='join')accs.forEach(open);
- else if(a==='fps'){const z=accs.find(q=>q.id===i);z.fps=+x;say('Đã lưu. Đóng rồi mở lại cửa sổ để áp dụng')}
+ else if(a==='join'){open(u);say('Đang vào server theo Job ID (mô phỏng)')}
+ else if(a==='job'){S.job='3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c';if(!S.place)S.place='4924922222';say('Đã chép Job ID và điền vào ô')}
+ else if(a==='savegame'){const id=(S.place.match(/\d{3,}/)||[''])[0];if(S.place&&!id)say('ID game không hợp lệ','Cảnh báo');else{S.place=id;S.favs=[...new Set([...(S.favs||[]),id])].filter(Boolean);say(id?'Đã lưu ID game '+id:'Đã bỏ ID game đã lưu')}}
+ else if(a==='game'){S.place=v;say('Đã đổi sang Game '+v)}
+ else if(a==='fps'||a==='pre'){const z=profOf(i);if(!z)return draw();const k=a==='fps'?'fps':'preset',old=z[k]||0;z[k]=+x;say('Đã lưu. Đóng rồi mở lại cửa sổ để áp dụng');
+  if(old!==+x&&(i?z.slot!==null||z.out:ext.length))return ask('Cửa sổ đang chạy vẫn giữ FPS và đồ họa cũ, vì Roblox chỉ đọc lúc khởi động.\n\nHãy đóng cửa sổ đó rồi mở lại.')}
+ else if(a==='cfps'||a==='cpre'){const k=a==='cfps'?'fps':'preset';S.common[k]=i;[...accs,S.out].forEach(z=>z[k]=i);say('Đã lưu cho mọi acc. Cửa sổ đang chạy cần đóng rồi mở lại')}
+ else if(a==='tex'){S.tex^=1;say(`Đã ${S.tex?'xóa':'trả lại'} vân bề mặt. Cửa sổ đang chạy cần đóng rồi mở lại`)}
+ else if(a==='rd'){S.ve=i;say('Đã lưu renderer. Cửa sổ đang chạy cần đóng rồi mở lại')}
+ else if(a==='stat')S.stats^=1<<i;
  else if(a==='find'){const n=shown().length;say(`Tìm được server còn đủ chỗ cho ${n} tài khoản (mô phỏng)`)}
  else if(a==='stagger'){say('Mở giãn cách: lần lượt từng tài khoản');shown().forEach((z,k)=>setTimeout(()=>{open(z);draw()},k*1200))}
  else if(a==='srv')say('Đã điền server vừa chơi. Còn mở thì bấm Join ở thẻ tài khoản (mô phỏng)');
@@ -1148,10 +1255,12 @@ function act(cmd,el){if(cmd==='ok'||cmd==='no'){const q=S.ask,v=app.querySelecto
  else if(a==='paste'||a==='demo')say('Bản demo không đọc clipboard hay mở thư mục trên máy','Cảnh báo');
  draw()}
 app.onclick=e=>{const t=e.target.closest('[data-a]');if(t&&t.dataset.a)act(t.dataset.a,t);else if(S.pop&&!e.target.closest('.pop')){S.pop=null;draw()}};
+app.oncontextmenu=e=>{const c=e.target.closest('.list .card[data-id]');if(!c)return;e.preventDefault();const r=app.getBoundingClientRect(),k=r.width/2032;
+ S.pop={m:'ctx'+c.dataset.id,x:Math.min((e.clientX-r.left)/k,1800),y:Math.min((e.clientY-r.top)/k,1000)};draw()};
 app.ondblclick=e=>{const h=e.target.closest('[data-head]');if(h&&!e.target.closest('button')){S.max=S.max===null?+h.dataset.head:null;draw()}};
 app.onmouseover=e=>{const s=e.target.closest('[data-slot]');if(s&&S.hover&&S.focus!==+s.dataset.slot){S.focus=+s.dataset.slot;app.querySelectorAll('[data-slot]').forEach(n=>n.classList.toggle('focus',n===s));if(S.sound)draw()}};
-app.onchange=e=>{if(e.target.id==='ram'){const n=parseFloat(e.target.value.replace(',','.'));if(n===0||(n>=0.1&&n<=1024))S.ram=n;draw()}};
-app.oninput=e=>{const t=e.target;if(t.id==='place')S.place=t.value;if(t.id==='q'){S.q=t.value;app.querySelector('.list').innerHTML=list()}if(t.id==='lq'){S.lq=t.value;app.querySelector('.lines').innerHTML=lines()}};
+app.onchange=e=>{if(e.target.id==='job'||e.target.id==='place')return draw();if(e.target.id==='ram'){const n=parseFloat(e.target.value.replace(',','.'));if(n===0||(n>=0.1&&n<=1024))S.ram=n;draw()}};
+app.oninput=e=>{const t=e.target;if(t.id==='job'){S.job=t.value;app.querySelector('.jl').textContent=jobLine();app.querySelector('.list').innerHTML=list()}if(t.id==='place')S.place=t.value;if(t.id==='q'){S.q=t.value;app.querySelector('.list').innerHTML=list()}if(t.id==='lq'){S.lq=t.value;app.querySelector('.lines').innerHTML=lines()}};
 app.ondragstart=e=>{drag=+e.target.dataset.id;e.dataTransfer.setData('text','')};
 app.ondragover=e=>e.preventDefault();
 app.ondrop=e=>{e.preventDefault();const c=e.target.closest('[data-id]'),f=accs.find(a=>a.id===drag),to=c&&accs.find(a=>a.id===+c.dataset.id);if(f&&to&&f.group===to.group){const n=accs.indexOf(to);accs.splice(accs.indexOf(f),1);accs.splice(n,0,f);draw()}drag=null};
@@ -1196,12 +1305,12 @@ ph.onclick=e=>{const t=e.target.closest('[data-p]');if(!t)return;const [a,v]=t.d
  draw()};
 
 // Đổi logo theo lịch: ngay khi mở trang, sau khi đọc lich.txt, rồi mỗi phút một lần.
-logos();setInterval(logos,60000);
+logos();let lastSeason=season();setInterval(()=>{logos();if(season()!==lastSeason){lastSeason=season();themePage();draw()}},60000);
 (async()=>{for(const url of ['./assets/lich.txt',`https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/assets/lich.txt`]){
- try{const r=await fetch(url,{cache:'no-cache'});if(!r.ok)continue;lich=await r.text();logos();draw();return}catch(e){}}})();
+ try{const r=await fetch(url,{cache:'no-cache'});if(!r.ok)continue;lich=await r.text();logos();themePage();draw();return}catch(e){}}})();
 
 // 5. Nhãn, menu, cài đặt: cùng file ui/ui.json mà hub nhúng lúc build.
-(async()=>{for(const url of ['./ui/ui.json',`https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/ui/ui.json`]){
+(async()=>{for(const url of ['./ui/ui.json']){
  try{const r=await fetch(url,{cache:'no-cache'});if(!r.ok)continue;U=await r.json();draw();return}catch(e){}}
 })();
 
@@ -1211,12 +1320,12 @@ const THEME_KEYS='nen_hub nen_bang nen_o vien vien_mem chu chu_phu nen_the nut n
 async function loadThemes(){try{
  const res=await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/theme`);if(!res.ok)return;
  await Promise.all((await res.json()).filter(f=>f.name.endsWith('.theme')&&f.name!=='system.theme').map(async f=>{
-  const r=await fetch(f.download_url);if(!r.ok)return;
+  let r=await fetch('./theme/'+f.name).catch(()=>null);if(!r?.ok)r=await fetch(f.download_url);if(!r.ok)return;
   const v=Object.fromEntries((await r.text()).split('\n').map(l=>l.trim()).filter(l=>l&&l[0]!=='#'&&l.includes('=')).map(l=>[l.slice(0,l.indexOf('=')).trim(),l.slice(l.indexOf('=')+1).trim()]));
   const base=PAL[v.kieu==='sang'?'light':'dark'].split(' '),name=f.name.slice(0,-6);
   PAL[name]=THEME_KEYS.map((k,i)=>/^#[0-9a-f]{6}(\s|$)/i.test(v[k]||'')?v[k].slice(1,7):base[i]).join(' ');
   TH[name]=esc(v.ten||name)}));
- draw()}catch(e){}}
+ themePage();draw()}catch(e){}}
 loadThemes();
 
 // 3. Danh sách phiên bản tự vẽ, lấy mục từ <select> ẩn
@@ -1228,12 +1337,53 @@ document.addEventListener('click',e=>{if(!e.target.closest('.dd'))show(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')show(false)});
 new MutationObserver(label).observe(sel,{childList:true});label()})();
 // Chọn demo Windows hay điện thoại.
-function showDemo(kind){const phoneOn=kind==='phone';document.getElementById('phoneDemo').hidden=!phoneOn;vp.hidden=phoneOn;document.getElementById('winHint').hidden=phoneOn;
+function showDemo(kind){const phoneOn=kind==='phone';document.getElementById('ovlRow').hidden=phoneOn;document.getElementById('phoneDemo').hidden=!phoneOn;vp.hidden=phoneOn;document.getElementById('winHint').hidden=phoneOn;
  document.querySelectorAll('[data-demo]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.demo===kind));if(!phoneOn)fit();draw()}
 document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>showDemo(b.dataset.demo));
 document.querySelectorAll('a[href="#mobile"],a[href="#preview"]').forEach(a=>a.addEventListener('click',()=>showDemo(a.hash==='#mobile'?'phone':'win')));
+// ── Màu và hiệu ứng mùa trên toàn trang: theo nút "Xem thử" ──
+// nhan_slot của từng theme/*.theme làm màu chữ nhấn (Hè dùng tông đậm hơn cho dễ đọc).
+const ACCENT={noel:'#f2c14e',tet:'#ffd35c',he:'#a84c00',trungthu:'#f0d28e',halloween:'#ffab55'};
+const pfx=document.getElementById('pageFx'),navl=document.getElementById('navLights'),corners=document.getElementById('pageCorners');
+const still=matchMedia('(prefers-reduced-motion: reduce)');
+const PAGE={list:[],spr:[],tick:0,w:0,h:0};
+function pagePal(){return Object.fromEntries(PAL[season()||'dark'].split(' ').map((c,i)=>[KEYS[i],'#'+c]))}
+const FALL={noel:['holly','chuong','qua'],tet:['canh_dao','canh_mai','lixi'],he:['sao_bien','mat_troi','sao_bien'],trungthu:['den_sao','banh'],halloween:['doi','bi_ngo','ma']};
+const CORNER={noel:['goc_noel','goc_noel*','cay','qua'],tet:['canh_mai','canh_dao*','lixi','thoi_vang'],he:['goc_dua','mat_troi','bong','sao_bien'],trungthu:['','ca_chep','tho','den_sao'],halloween:['mang_nhen','mang_nhen*','bi_ngo','dau_lau']};
+let pageKey=null;
+function themePage(){const m=season(),c=pagePal(),root=document.documentElement,set=(k,v)=>root.style.setProperty(k,v);
+ const map={'--bg-body':c.hub,'--bg-surface':c.bang,'--bg-card':c.the,'--bg-card-hover':c.nut,'--border':c.vien,'--border-strong':c.mem,'--text-main':c.tx,'--text-secondary':c.phu,'--text-muted':`color-mix(in srgb,${c.phu} 85%,${c.hub})`,
+  '--primary':c.ac,'--primary-hover':`color-mix(in srgb,${c.ac} 85%,#000)`,'--primary-soft':`color-mix(in srgb,${c.ac} 14%,transparent)`,'--on-primary':c.on,'--accent-green':c.gr,'--accent-green-soft':`color-mix(in srgb,${c.gr} 14%,transparent)`,'--accent-text':ACCENT[m]||'#60a5fa'};
+ Object.entries(map).forEach(([k,v])=>set(k,v));root.style.colorScheme=m==='he'?'light':'dark';
+ pageKey=null;buildPage()}
+function buildPage(){const m=season(),dpr=Math.min(devicePixelRatio||1,1.5),W=innerWidth,H=innerHeight,key=[m,W,H,ASSET].join();if(key===pageKey)return;pageKey=key;
+ Object.assign(PAGE,{w:W,h:H});pfx.width=W*dpr;pfx.height=H*dpr;pfx.getContext('2d').setTransform(dpr,0,0,dpr,0,0);navl.width=W;navl.height=17;
+ const dark=m!=='he',n=W<700?16:36;
+ PAGE.list=m?Array.from({length:n},(_,i)=>({...flake(m,i,dark),x:Math.random()*W,y:Math.random()*H})):[];
+ PAGE.spr=m?Array.from({length:W<700?3:8},(_,i)=>{const name=FALL[m][i%FALL[m].length],img=new Image();img.onload=()=>still.matches&&drawPage();img.src=`${ASSET}trang_tri/${name}.png`;return {img,name,w:22+Math.random()*12,x:(i+Math.random())*W/(W<700?3:8),y:Math.random()*H,v:.35+Math.random()*.5,p:i*1.9}}):[];
+ corners.replaceChildren();if(!m)return;
+ const size=Math.min(170,Math.max(90,(W-1120)/2)),nav=93;
+ CORNER[m].forEach((raw,i)=>{if(!raw)return;const name=raw.replace('*',''),img=new Image(),w=i<2?size:size*.55;img.alt='';img.src=`${ASSET}trang_tri/${name}.png`;
+  img.style.cssText=`width:${w}px;${i%2?'right':'left'}:${i<2?0:14}px;${i<2?'top:'+nav+'px':'bottom:10px'};${raw.endsWith('*')?'transform:scaleX(-1)':''}`;corners.append(img)})}
+function drawPage(){const m=season(),g=pfx.getContext('2d'),{w:W,h:H}=PAGE,c=pagePal();g.clearRect(0,0,W,H);
+ const n=navl.getContext('2d');n.clearRect(0,0,navl.width,17);if(!m)return;
+ const t=still.matches?0:++PAGE.tick;
+ garland(n,m,0,W,t,c.hub,c.phu);
+ if(m==='he'){const sun=g.createRadialGradient(W,70,0,W,70,360);sun.addColorStop(0,'#ffd53d66');sun.addColorStop(1,'#ffd53d00');g.fillStyle=sun;g.fillRect(0,0,W,H)}
+ if(m==='trungthu')moon(g,Math.max(0,W/2-640),96);
+ for(const p of PAGE.list){if(!still.matches)move(p,m,W,H,t);g.globalAlpha=p.alpha*.8;g.drawImage(p.img,p.x,p.y)}
+ for(const s of PAGE.spr){if(!still.matches){s.y+=m==='he'?-s.v:s.v;s.x+=Math.sin(t*.03+s.p)*.5;if(s.y>H+40)s.y=-40;if(s.y<-40)s.y=H+40}
+  if(!s.img.complete||!s.img.naturalWidth)continue;g.globalAlpha=.75;g.save();g.translate(s.x,s.y);g.rotate(Math.sin(t*.025+s.p)*.3);g.drawImage(s.img,-s.w/2,-s.w/2,s.w,s.w*s.img.naturalHeight/s.img.naturalWidth);g.restore()}
+ g.globalAlpha=1;if(m==='tet'&&!still.matches)fireworks(g,t,W,H)}
+setInterval(()=>{if(!document.hidden&&!still.matches)drawPage()},40);
+addEventListener('resize',()=>{buildPage();drawPage()});
+
+// Giả lập Discord Overlay đè lên game rồi bị hub ẩn (src/main.rs: suppress_discord_overlays).
+document.getElementById('ovlBtn').onclick=()=>{showDemo('win');const d=document.createElement('div');d.className='ovl';d.textContent='Discord Overlay';app.append(d);
+ setTimeout(()=>d.classList.add('gone'),700);setTimeout(()=>{d.remove();say('Đã ẩn cửa sổ Discord Overlay đè lên game (mô phỏng)');draw()},1300)};
+
 // Dữ liệu nhúng sẵn: mở file trực tiếp vẫn chạy.
-U=U||UI_EMBED;logos();draw();
+U=U||UI_EMBED;logos();themePage();draw();drawPage();
 </script>
 </body>
 </html>

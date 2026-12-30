@@ -146,13 +146,19 @@ fn popup(main: HWND, ex: wm::WINDOW_EX_STYLE, r: RECT) -> Option<HWND> {
 }
 
 /// Ảnh của cả ô (thanh tiêu đề, viền, trang trí).
-fn picture(slot: HWND, w: i32, h: i32) -> gdi::HBITMAP {
+/// `at` là khung ô và `game` là vùng game đang hiện, cùng tính theo màn hình.
+fn picture(slot: HWND, at: RECT, game: Option<RECT>) -> gdi::HBITMAP {
+    let (w, h) = (at.right - at.left, at.bottom - at.top);
     unsafe {
         let screen = gdi::GetDC(None);
         let memory = gdi::CreateCompatibleDC(screen);
         let bmp = gdi::CreateCompatibleBitmap(screen, w.max(1), h.max(1));
         let old = gdi::SelectObject(memory, bmp);
         paint_slot(slot, memory, RECT { left: 0, top: 0, right: w, bottom: h });
+        // Hình góc của ô có game là cửa sổ riêng, nằm dưới tấm phủ: phải vẽ vào ảnh.
+        if let Some(game) = game {
+            decor::draw_game_corners(memory, at, game, scale_of(slot));
+        }
         gdi::SelectObject(memory, old);
         let _ = gdi::DeleteDC(memory);
         gdi::ReleaseDC(None, screen);
@@ -238,7 +244,7 @@ fn lift(source: HWND, down: POINT) -> bool {
     let mut items = Vec::new();
     for (i, &(slot, h, r, game, view)) in found.iter().enumerate() {
         let local = moved(r, -origin.x, -origin.y);
-        let image = picture(h, r.right - r.left, r.bottom - r.top);
+        let image = picture(h, r, view);
         let view = view.map_or(RECT::default(), |v| moved(v, -r.left, -r.top));
         let target = if i == from { ghost } else { overlay };
         // Kiểu nhúng cửa sổ con không tạo được hình thu nhỏ: ô đó chỉ hiện khung.
@@ -304,6 +310,21 @@ impl Drag {
     }
 }
 
+/// Ô bị `held` đè lên nhiều diện tích nhất; `None` nếu không đè ô nào.
+fn most_covered(cells: impl Iterator<Item = RECT>, held: RECT) -> Option<usize> {
+    let overlap = |c: RECT| {
+        let w = (c.right.min(held.right) - c.left.max(held.left)).max(0) as i64;
+        let h = (c.bottom.min(held.bottom) - c.top.max(held.top)).max(0) as i64;
+        w * h
+    };
+    cells
+        .map(overlap)
+        .enumerate()
+        .max_by_key(|&(_, area)| area)
+        .filter(|&(_, area)| area > 0)
+        .map(|(i, _)| i)
+}
+
 /// Một khung hình: dời khối đang cầm, đổi chỗ trống và cho các ô khác trượt tới.
 fn frame(p: POINT) {
     let mut redraw = None;
@@ -321,16 +342,26 @@ fn frame(p: POINT) {
                 wm::SWP_NOSIZE | wm::SWP_NOZORDER | wm::SWP_NOACTIVATE,
             );
         }
-        if d.last.elapsed().as_millis() < 10 {
+        // Ô nào bị khối đang cầm che nhiều nhất thì ô đó nhường chỗ (không tính theo đầu chuột).
+        let source = d.cells[d.from].rect;
+        let left = p.x - (d.grab.x as f32 * ZOOM_HELD) as i32 - d.origin.x;
+        let top = p.y - (d.grab.y as f32 * ZOOM_HELD) as i32 - d.origin.y;
+        let held = RECT {
+            left,
+            top,
+            right: left + ((source.right - source.left) as f32 * ZOOM_HELD) as i32,
+            bottom: top + ((source.bottom - source.top) as f32 * ZOOM_HELD) as i32,
+        };
+        // Ra ngoài mọi ô thì trả về chỗ cũ.
+        let to = most_covered(d.cells.iter().map(|c| c.rect), held).unwrap_or(d.from);
+        let mut changed = to != d.to;
+        // Đích vừa đổi thì không bỏ qua nhịp này, kẻo thả tay ngay sẽ vào ô cũ.
+        if !changed && d.last.elapsed().as_millis() < 10 {
             return;
         }
         let steps = d.last.elapsed().as_secs_f32() / 0.015;
         d.last = Instant::now();
         let slide = 1.0 - 0.55_f32.powf(steps);
-        let local = POINT { x: p.x - d.origin.x, y: p.y - d.origin.y };
-        // Ra ngoài mọi ô thì trả về chỗ cũ.
-        let to = d.cells.iter().position(|c| ui::inside(&c.rect, local)).unwrap_or(d.from);
-        let mut changed = to != d.to;
         d.to = to;
         for (cell, i) in d.order().into_iter().enumerate() {
             if i == d.from {
@@ -398,19 +429,19 @@ fn draw(hwnd: HWND, hdc: gdi::HDC, rc: RECT) {
         }
         unsafe { fill(hdc, &rc, c_bg()) };
         let order = d.order();
-        // Ô trống đứng yên tại chỗ mới của nó, các ô có game trượt đè lên trên.
-        for (cell, &i) in order.iter().enumerate() {
-            if d.items[i].game == 0 {
-                let r = d.cells[cell].rect;
-                let (w, h) = size(d.cells[i].rect);
-                blit(hdc, d.items[i].image, r.left, r.top, w, h, 1.0);
-            }
-        }
-        for (i, item) in d.items.iter().enumerate() {
-            if i != d.from && item.game != 0 {
-                let (w, h) = size(d.cells[i].rect);
-                blit(hdc, item.image, item.at.0 as i32, item.at.1 as i32, w, h, 1.0);
-            }
+        // Mọi ô (kể cả ô trống) đều trượt. Vẽ theo lớp: ô trống đứng yên, ô trống đang trượt,
+        // rồi các ô có game đè lên trên cùng.
+        let home = |i: usize| {
+            let cell = order.iter().position(|&x| x == i).unwrap_or(i);
+            let r = d.cells[cell].rect;
+            d.items[i].at == (r.left as f32, r.top as f32)
+        };
+        let mut lop: Vec<usize> = (0..d.items.len()).filter(|&i| i != d.from).collect();
+        lop.sort_by_key(|&i| if d.items[i].game != 0 { 2 } else { u8::from(!home(i)) });
+        for i in lop {
+            let item = &d.items[i];
+            let (w, h) = size(d.cells[i].rect);
+            blit(hdc, item.image, item.at.0 as i32, item.at.1 as i32, w, h, 1.0);
         }
         // Viền chỗ sẽ thả xuống.
         unsafe {
@@ -510,4 +541,15 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             _ => wm::DefWindowProcW(hwnd, msg, wp, lp),
         }
     }
+}
+
+#[test]
+fn target_is_most_covered_cell() {
+    let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+    let cells = [r(0, 0, 100, 100), r(110, 0, 210, 100), r(0, 110, 100, 210)];
+    let at = |held| most_covered(cells.into_iter(), held);
+    assert_eq!(at(r(10, 0, 103, 93)), Some(0));
+    assert_eq!(at(r(70, 0, 163, 93)), Some(1));
+    assert_eq!(at(r(0, 70, 93, 163)), Some(2));
+    assert_eq!(at(r(400, 400, 493, 493)), None);
 }

@@ -5,7 +5,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -19,10 +19,86 @@ const ENTER_TIMEOUT: Duration = Duration::from_secs(90);
 /// Acc không có ID game thì không có lúc "vào game", chỉ chờ cửa sổ lên.
 const HOME_WAIT: Duration = Duration::from_secs(20);
 
+/// Mức đồ họa của một acc.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Preset {
+    #[default]
+    Theo,
+    CanBang,
+    SieuNhe,
+}
+
+impl Preset {
+    pub const ALL: [Preset; 3] = [Preset::Theo, Preset::CanBang, Preset::SieuNhe];
+
+    /// Số ghi trong ini. 1 vốn là "đồ họa thấp" của bản cũ, nay là siêu nhẹ.
+    fn code(self) -> u8 {
+        match self {
+            Preset::Theo => 0,
+            Preset::SieuNhe => 1,
+            Preset::CanBang => 2,
+        }
+    }
+
+    fn flags(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Preset::Theo => &[],
+            Preset::CanBang => &BALANCED_FLAGS,
+            Preset::SieuNhe => &POTATO_FLAGS,
+        }
+    }
+}
+
+/// Bộ dựng hình, dùng chung cho mọi acc.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Renderer {
+    #[default]
+    Auto,
+    D3d11,
+    Vulkan,
+}
+
+impl Renderer {
+    pub const ALL: [Renderer; 3] = [Renderer::Auto, Renderer::D3d11, Renderer::Vulkan];
+
+    fn code(self) -> &'static str {
+        match self {
+            Renderer::Auto => "",
+            Renderer::D3d11 => "d3d11",
+            Renderer::Vulkan => "vulkan",
+        }
+    }
+
+    fn flag(self) -> Option<&'static str> {
+        match self {
+            Renderer::Auto => None,
+            Renderer::D3d11 => Some("FFlagDebugGraphicsPreferD3D11"),
+            Renderer::Vulkan => Some("FFlagDebugGraphicsPreferVulkan"),
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct Profile {
     pub fps: u32,
-    pub low: bool,
+    pub preset: Preset,
+}
+
+pub fn renderer() -> Renderer {
+    let saved = ini_get("roblox_ve").unwrap_or_default();
+    Renderer::ALL
+        .into_iter()
+        .find(|r| r.code() == saved)
+        .unwrap_or_default()
+}
+
+pub fn set_renderer(r: Renderer) {
+    ini_set("roblox_ve", r.code());
+    if busy() {
+        DIRTY.set(true);
+    } else {
+        apply(profile(OUTSIDE));
+    }
 }
 
 /// Mã dùng chung cho các cửa sổ mở bằng Roblox: hub không mở chúng nên không tách riêng được.
@@ -54,10 +130,21 @@ pub fn stagger() -> bool {
     ini_get("gian_cach").as_deref() == Some("1")
 }
 
-/// "fps,thấp" trong ini.
+/// "fps,mức đồ họa" trong ini.
 fn parse_profile(text: &str) -> Profile {
-    let (fps, low) = text.split_once(',').unwrap_or((text, "0"));
-    Profile { fps: fps.parse().unwrap_or(0), low: low == "1" }
+    let (fps, level) = text.split_once(',').unwrap_or((text, "0"));
+    let preset = Preset::ALL
+        .into_iter()
+        .find(|p| level.parse() == Ok(p.code()))
+        .unwrap_or_default();
+    Profile {
+        fps: fps.parse().unwrap_or(0),
+        preset,
+    }
+}
+
+fn save_profile(key: &str, p: Profile) {
+    ini_set(key, &format!("{},{}", p.fps, p.preset.code()));
 }
 
 pub fn profile(id: u64) -> Profile {
@@ -74,7 +161,7 @@ pub fn common() -> Profile {
 /// Đặt mức chung và áp cho mọi acc. OUTSIDE đi cuối để file được ghi đúng.
 pub fn set_all(change: impl Fn(Profile) -> Profile) {
     let p = change(common());
-    ini_set("may_chung", &format!("{},{}", p.fps, u8::from(p.low)));
+    save_profile("may_chung", p);
     for a in accounts::list() {
         set_profile(a.id, change(profile(a.id)));
     }
@@ -83,7 +170,7 @@ pub fn set_all(change: impl Fn(Profile) -> Profile) {
 
 /// Lưu mức của một acc (hoặc OUTSIDE).
 pub fn set_profile(id: u64, p: Profile) {
-    ini_set(&format!("may_{id}"), &format!("{},{}", p.fps, u8::from(p.low)));
+    save_profile(&format!("may_{id}"), p);
     if busy() {
         DIRTY.set(true);
     } else if !any_custom() {
@@ -127,7 +214,7 @@ fn rewrite(xml: &str, original: &[String], want: Profile) -> String {
     for (i, key) in KEYS.iter().enumerate() {
         let value = match i {
             0 if want.fps > 0 => want.fps.to_string(),
-            1 | 2 if want.low => "1".to_string(),
+            1 | 2 if want.preset == Preset::SieuNhe => "1".to_string(),
             _ => original.get(i).cloned().unwrap_or_default(),
         };
         if !value.is_empty() {
@@ -142,71 +229,138 @@ fn settings_file() -> Option<PathBuf> {
     Some(dir.join("GlobalBasicSettings_13.xml"))
 }
 
-/// Đồ họa thấp kiểu Bloxstrap/Fishstrap. Chỉ dùng cờ nằm trong danh sách Roblox cho phép.
-const LOW_FLAGS: [(&str, &str); 7] = [
-    ("DFIntDebugFRMQualityLevelOverride", "1"),
-    ("DFFlagTextureQualityOverrideEnabled", "True"),
-    ("DFIntTextureQualityOverride", "0"),
-    ("FIntDebugForceMSAASamples", "1"),
-    ("DFFlagDebugPauseVoxelizer", "True"),
+// Roblox chỉ nhận các cờ trong danh sách cho phép (từ 9/2025), cờ khác bị bỏ qua.
+// Thêm cờ mới thì đối chiếu danh sách trước:
+// https://devforum.roblox.com/t/allowlist-for-local-client-configuration-via-fast-flags/3966569
+
+/// Giữ hình ảnh ổn: chỉ bỏ cỏ và khử răng cưa.
+const BALANCED_FLAGS: [(&str, &str); 3] = [
+    ("FIntDebugForceMSAASamples", "0"),
     ("FIntFRMMaxGrassDistance", "0"),
     ("FIntFRMMinGrassDistance", "0"),
 ];
 
-/// Trộn cờ đồ họa thấp vào file cờ đang có. None = file không phải JSON, không đụng vào.
-fn merge_flags(original: &str) -> Option<String> {
+/// Siêu nhẹ, để treo nhiều acc.
+const POTATO_FLAGS: [(&str, &str); 16] = [
+    ("DFIntDebugFRMQualityLevelOverride", "1"),
+    ("DFFlagTextureQualityOverrideEnabled", "True"),
+    ("DFIntTextureQualityOverride", "0"),
+    ("FIntDebugForceMSAASamples", "0"),
+    ("DFFlagDebugPauseVoxelizer", "True"),
+    ("FFlagDebugSkyGray", "True"),
+    ("FIntFRMMaxGrassDistance", "0"),
+    ("FIntFRMMinGrassDistance", "0"),
+    ("DFIntCSGLevelOfDetailSwitchingDistance", "0"),
+    ("DFIntCSGLevelOfDetailSwitchingDistanceL12", "0"),
+    ("DFIntCSGLevelOfDetailSwitchingDistanceL23", "0"),
+    ("DFIntCSGLevelOfDetailSwitchingDistanceL34", "0"),
+    ("FIntDebugTextureManagerSkipMips", "-1"),
+    ("FFlagDisablePostFx", "True"),
+    ("DFFlagDebugRenderForceTechnologyVoxel", "True"),
+    ("FIntRenderShadowIntensity", "0"),
+];
+
+/// Trộn cờ của hub vào file cờ đang có. None = file không phải JSON, không đụng vào.
+/// `fps` = 0 là "Theo Roblox": không ghi cờ FPS.
+fn merge_flags(original: &str, preset: Preset, renderer: Renderer, fps: u32) -> Option<String> {
     let text = original.trim_start_matches('\u{feff}').trim();
-    let mut flags: serde_json::Map<String, serde_json::Value> =
-        if text.is_empty() { Default::default() } else { serde_json::from_str(text).ok()? };
-    for (key, value) in LOW_FLAGS {
+    let mut flags: serde_json::Map<String, serde_json::Value> = if text.is_empty() {
+        Default::default()
+    } else {
+        serde_json::from_str(text).ok()?
+    };
+    for &(key, value) in preset.flags() {
         flags.insert(key.into(), value.into());
+    }
+    if fps > 0 {
+        flags.insert("DFIntTaskSchedulerTargetFps".into(), fps.to_string().into());
+    }
+    if let Some(chosen) = renderer.flag() {
+        // Hai cờ chọn renderer cùng bật thì không biết Roblox theo cờ nào.
+        for other in ["D3D11", "Vulkan", "OpenGL"] {
+            flags.remove(&format!("FFlagDebugGraphicsPrefer{other}"));
+        }
+        flags.insert(chosen.into(), "True".into());
     }
     serde_json::to_string_pretty(&flags).ok()
 }
 
-/// Ghi (hoặc gỡ) cờ trong mọi bản Roblox đã cài. File của người dùng được cất để trả lại.
-fn set_flags(low: bool) {
-    let Some(local) = std::env::var_os("LOCALAPPDATA") else { return };
-    let Ok(versions) = std::fs::read_dir(PathBuf::from(local).join("Roblox").join("Versions")) else {
-        return;
-    };
-    for version in versions.flatten().map(|v| v.path()) {
-        if !version.join("RobloxPlayerBeta.exe").exists() {
-            continue;
+/// Nội dung file; chưa có file thì là chuỗi rỗng. Lỗi đọc khác thì báo, để không coi nhầm là chưa có.
+fn read_or_empty(path: &std::path::Path) -> std::io::Result<String> {
+    match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        other => other,
+    }
+}
+
+/// Ghi cờ vào một thư mục phiên bản, hoặc trả file cũ nếu không còn cờ nào cần ghi.
+fn set_flags_in(
+    version: &Path,
+    preset: Preset,
+    renderer: Renderer,
+    fps: u32,
+) -> std::io::Result<()> {
+    let dir = version.join("ClientSettings");
+    let file = dir.join("ClientAppSettings.json");
+    // Bản cất rỗng = trước đó không có file.
+    let backup = dir.join("ClientAppSettings.hub-goc");
+    if preset == Preset::Theo && renderer == Renderer::Auto && fps == 0 {
+        if !backup.exists() {
+            return Ok(());
         }
-        let dir = version.join("ClientSettings");
-        let file = dir.join("ClientAppSettings.json");
-        // Bản cất rỗng = trước đó không có file.
-        let backup = dir.join("ClientAppSettings.hub-goc");
-        let done = if low {
-            let original = std::fs::read_to_string(&backup)
-                .unwrap_or_else(|_| std::fs::read_to_string(&file).unwrap_or_default());
-            let Some(new) = merge_flags(&original) else {
-                log_event("ClientAppSettings.json đang hỏng, hub không ghi đè");
-                continue;
-            };
-            std::fs::create_dir_all(&dir)
-                .and_then(|_| std::fs::write(&backup, &original))
-                .and_then(|_| std::fs::write(&file, new))
-        } else {
-            let Ok(original) = std::fs::read_to_string(&backup) else { continue };
-            let back = if original.is_empty() {
-                std::fs::remove_file(&file)
-            } else {
-                std::fs::write(&file, original)
-            };
-            back.and_then(|_| std::fs::remove_file(&backup))
-        };
-        if let Err(e) = done {
+        let original = std::fs::read_to_string(&backup)?;
+        if !original.is_empty() {
+            std::fs::write(&file, original)?;
+        } else if file.exists() {
+            std::fs::remove_file(&file)?;
+        }
+        return std::fs::remove_file(&backup);
+    }
+    let saved = backup.exists();
+    let original = read_or_empty(if saved { &backup } else { &file })?;
+    let Some(new) = merge_flags(&original, preset, renderer, fps) else {
+        log_event("ClientAppSettings.json đang hỏng, hub không ghi đè");
+        return Ok(());
+    };
+    std::fs::create_dir_all(&dir)?;
+    if !saved {
+        std::fs::write(&backup, &original)?;
+    }
+    std::fs::write(&file, new)
+}
+
+/// Quét lại mỗi lần vì Roblox cập nhật sẽ tạo thư mục mới. Trả mọi bản đang có,
+/// thêm thư mục của bản hub đang mở (có thể nằm ngoài %LOCALAPPDATA%, ví dụ Program Files).
+fn version_dirs() -> Vec<PathBuf> {
+    let mut versions: Vec<PathBuf> = std::env::var_os("LOCALAPPDATA")
+        .and_then(|local| {
+            std::fs::read_dir(PathBuf::from(local).join("Roblox").join("Versions")).ok()
+        })
+        .map(|dirs| dirs.flatten().map(|d| d.path()).collect())
+        .unwrap_or_default();
+    if let Some(dir) = roblox_exe().and_then(|exe| exe.parent().map(PathBuf::from)) {
+        if !versions.contains(&dir) {
+            versions.push(dir);
+        }
+    }
+    versions.retain(|v| v.join("RobloxPlayerBeta.exe").exists());
+    versions
+}
+
+fn set_flags(preset: Preset, renderer: Renderer, fps: u32) {
+    for version in version_dirs() {
+        if let Err(e) = set_flags_in(&version, preset, renderer, fps) {
             log_event(&format!("Không ghi được cờ đồ họa của Roblox: {e}"));
         }
     }
 }
 
 /// Ghi mức cần cho lần mở sắp tới. Giá trị gốc được nhớ trong ini để trả lại.
-fn write(want: Profile) -> Result<(), &'static str> {
+fn write(want: Profile, renderer: Renderer) -> Result<(), &'static str> {
+    // Cờ đi trước và độc lập với XML: máy chưa có file cài đặt Roblox vẫn nhận được cờ.
+    set_flags(want.preset, renderer, want.fps);
     let saved = ini_get("lag_goc").filter(|v| !v.is_empty());
-    let plain = want.fps == 0 && !want.low;
+    let plain = want.fps == 0 && want.preset != Preset::SieuNhe;
     // Chưa từng sửa và cũng không cần sửa: không đụng vào file.
     if plain && saved.is_none() {
         return Ok(());
@@ -219,12 +373,14 @@ fn write(want: Profile) -> Result<(), &'static str> {
     }
     let original: Vec<String> = match &saved {
         Some(s) => s.split(',').map(String::from).collect(),
-        None => KEYS.iter().map(|k| read_tag(&xml, k).unwrap_or("").to_string()).collect(),
+        None => KEYS
+            .iter()
+            .map(|k| read_tag(&xml, k).unwrap_or("").to_string())
+            .collect(),
     };
     if saved.is_none() {
         ini_set("lag_goc", &original.join(","));
     }
-    set_flags(want.low);
     let new = rewrite(&xml, &original, want);
     unlock();
     if new != xml {
@@ -284,8 +440,73 @@ fn log_values(when: &str) {
     log_event(&format!("{when}: {}", values.join(", ")));
 }
 
+// ───────────────────────────── Vân bề mặt ─────────────────────────────
+
+/// Công tắc "Xóa vân bề mặt", dùng chung cho mọi acc.
+pub fn textures_removed() -> bool {
+    ini_get("xoa_van").as_deref() == Some("1")
+}
+
+/// Lưu công tắc rồi áp ngay. Lỗi (thường do Roblox đang giữ file) đã ghi vào nhật ký,
+/// và hub thử lại ở lần mở Roblox sau.
+pub fn set_textures_removed(on: bool) -> Result<(), &'static str> {
+    ini_set("xoa_van", if on { "1" } else { "0" });
+    sync_textures()
+}
+
+/// Đưa mọi bản Roblox về đúng công tắc. Chưa từng bật hay tắt thì không đụng vào.
+fn sync_textures() -> Result<(), &'static str> {
+    if ini_get("xoa_van").is_none() {
+        return Ok(());
+    }
+    let on = textures_removed();
+    let mut result = Ok(());
+    for version in version_dirs() {
+        if let Err(e) = set_textures_in(&version, on) {
+            log_event(&format!(
+                "Cảnh báo: chưa đổi được thư mục textures trong {}: {e}",
+                version.display()
+            ));
+            result = Err("Chưa đổi được vân bề mặt. Hãy đóng mọi Roblox rồi thử lại (xem nhật ký)");
+        }
+    }
+    result
+}
+
+/// Bật: cất `textures` thành `textures_bak` rồi để lại thư mục rỗng. Tắt: trả bản cất về.
+/// Chỉ xóa `textures` khi đã có `textures_bak`, nên bản gốc không bao giờ mất.
+fn set_textures_in(version: &Path, on: bool) -> std::io::Result<()> {
+    let pc = version.join("PlatformContent").join("pc");
+    let textures = pc.join("textures");
+    let backup = pc.join("textures_bak");
+    if !on {
+        if !backup.is_dir() {
+            return Ok(());
+        }
+        if textures.exists() {
+            std::fs::remove_dir_all(&textures)?;
+        }
+        return std::fs::rename(&backup, &textures);
+    }
+    if !backup.exists() {
+        if !textures.is_dir() {
+            return Ok(());
+        }
+        std::fs::rename(&textures, &backup)?;
+    } else if textures.exists() {
+        // Đã rỗng sẵn thì thôi.
+        if std::fs::read_dir(&textures)?.next().is_none() {
+            return Ok(());
+        }
+        std::fs::remove_dir_all(&textures)?;
+    }
+    std::fs::create_dir(&textures)
+}
+
 fn apply(want: Profile) {
-    if let Err(e) = write(want) {
+    // Bản Roblox mới cập nhật chưa được xóa vân; lỗi đã ghi nhật ký.
+    let _ = sync_textures();
+    if let Err(e) = write(want, renderer()) {
         log_event(e);
         set_status(e.into());
     }
@@ -294,10 +515,13 @@ fn apply(want: Profile) {
 /// Trả FPS và đồ họa về như người dùng đã đặt. Đang mở lần lượt thì chưa trả.
 pub fn restore() {
     unlock();
-    if busy() || ini_get("lag_goc").is_none_or(|v| v.is_empty()) {
+    if busy() {
         return;
     }
-    apply(Profile::default());
+    // Trả cả file cờ, kể cả khi chỉ có renderer được chọn.
+    if let Err(e) = write(Profile::default(), Renderer::Auto) {
+        log_event(e);
+    }
 }
 
 /// Trước khi mở bằng nút "Mở Roblox": ghi mức của nhóm "Mở bằng Roblox".
@@ -311,7 +535,7 @@ pub fn before_manual_open() {
 
 /// Không còn ai đặt riêng: trả file về cũ và quên giá trị đã nhớ.
 fn forget_original() {
-    match write(Profile::default()) {
+    match write(Profile::default(), renderer()) {
         Ok(()) => ini_set("lag_goc", ""),
         Err(e) => set_status(e.into()),
     }
@@ -338,6 +562,8 @@ fn unix_now() -> u64 {
 /// Mở ngay cả nhóm, hoặc xếp hàng nếu bật giãn cách hay có acc đặt mức riêng.
 pub fn launch(items: Vec<Item>) {
     if !(stagger() || any_custom() || busy()) {
+        // Không acc nào đặt riêng: vẫn ghi lại, vì bản Roblox mới chưa có cờ renderer.
+        apply(Profile::default());
         send(items);
         return;
     }
@@ -374,7 +600,12 @@ pub fn tick() {
             let entered = roblox_watch::playing(c.id)
                 .and_then(|p| p.since)
                 .is_some_and(|since| since + 5 >= c.at);
-            waited >= ENTER_TIMEOUT || if c.has_game { entered } else { waited >= HOME_WAIT }
+            waited >= ENTER_TIMEOUT
+                || if c.has_game {
+                    entered
+                } else {
+                    waited >= HOME_WAIT
+                }
         })
     });
     if done {
@@ -386,7 +617,11 @@ pub fn tick() {
         return;
     }
     let manual = MANUAL.get().is_some_and(|until| Instant::now() < until);
-    if LOCKED.get() && !manual {
+    // Cửa sổ vừa mở bằng nút "Mở Roblox" còn đang đọc file, chưa ghi mức của acc khác.
+    if manual {
+        return;
+    }
+    if LOCKED.get() {
         unlock();
     }
     let Some(item) = QUEUE.with(|q| q.borrow_mut().pop_front()) else {
@@ -444,17 +679,121 @@ pub fn cancel(names: Option<&[String]>) {
 }
 
 #[test]
+fn writes_requested_low_flags() {
+    for preset in [Preset::CanBang, Preset::SieuNhe] {
+        for fps in &FPS_CHOICES[1..] {
+            let out = merge_flags("", preset, Renderer::Auto, *fps).unwrap();
+            assert!(out.contains(r#""FIntDebugForceMSAASamples": "0""#));
+            assert!(out.contains(&format!(r#""DFIntTaskSchedulerTargetFps": "{fps}""#)));
+        }
+    }
+    let out = merge_flags("", Preset::SieuNhe, Renderer::Auto, 0).unwrap();
+    for flag in [
+        r#""FIntDebugTextureManagerSkipMips": "-1""#,
+        r#""FFlagDisablePostFx": "True""#,
+        r#""DFFlagDebugRenderForceTechnologyVoxel": "True""#,
+        r#""FIntRenderShadowIntensity": "0""#,
+    ] {
+        assert!(out.contains(flag), "thiếu {flag}");
+    }
+}
+
+#[test]
 fn keeps_user_flags() {
-    let out = merge_flags(r#"{"FFlagCuaToi":"True","FIntDebugForceMSAASamples":"4"}"#).unwrap();
-    assert!(out.contains("FFlagCuaToi") && out.contains(r#""FIntDebugForceMSAASamples": "1""#));
-    assert!(merge_flags("").is_some());
-    assert!(merge_flags("hỏng").is_none());
+    let user = r#"{"FFlagCuaToi":"True","FIntDebugForceMSAASamples":"4","FFlagDebugGraphicsPreferOpenGL":"True"}"#;
+    let out = merge_flags(user, Preset::SieuNhe, Renderer::Vulkan, 0).unwrap();
+    assert!(out.contains("FFlagCuaToi") && out.contains(r#""FIntDebugForceMSAASamples": "0""#));
+    assert!(!out.contains("DFIntTaskSchedulerTargetFps"));
+    let fps = merge_flags("", Preset::Theo, Renderer::Auto, 9999).unwrap();
+    assert!(fps.contains(r#""DFIntTaskSchedulerTargetFps": "9999""#));
+    assert!(out.contains("PreferVulkan") && !out.contains("PreferOpenGL"));
+    let only_renderer = merge_flags(user, Preset::Theo, Renderer::Auto, 0).unwrap();
+    assert!(only_renderer.contains(r#""FIntDebugForceMSAASamples": "4""#));
+    assert!(merge_flags("", Preset::CanBang, Renderer::Auto, 0).is_some());
+    assert!(merge_flags("hỏng", Preset::CanBang, Renderer::Auto, 0).is_none());
+}
+
+#[test]
+fn writes_and_restores_flag_file() {
+    let version = std::env::temp_dir().join(format!("rh-co-{}", std::process::id()));
+    let file = version
+        .join("ClientSettings")
+        .join("ClientAppSettings.json");
+    std::fs::create_dir_all(&version).unwrap();
+    // Chưa có file: tạo, đổi mức, rồi xóa.
+    set_flags_in(&version, Preset::SieuNhe, Renderer::Auto, 0).unwrap();
+    assert!(
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .contains("DFFlagDebugPauseVoxelizer")
+    );
+    set_flags_in(&version, Preset::CanBang, Renderer::Auto, 0).unwrap();
+    assert!(
+        !std::fs::read_to_string(&file)
+            .unwrap()
+            .contains("DFFlagDebugPauseVoxelizer")
+    );
+    set_flags_in(&version, Preset::Theo, Renderer::Auto, 0).unwrap();
+    assert!(!file.exists());
+    // Có file sẵn: trả lại đúng nguyên văn.
+    std::fs::write(&file, r#"{"FFlagCuaToi":"True"}"#).unwrap();
+    set_flags_in(&version, Preset::Theo, Renderer::D3d11, 0).unwrap();
+    set_flags_in(&version, Preset::SieuNhe, Renderer::D3d11, 0).unwrap();
+    set_flags_in(&version, Preset::Theo, Renderer::Auto, 0).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        r#"{"FFlagCuaToi":"True"}"#
+    );
+    std::fs::remove_dir_all(&version).unwrap();
+}
+
+#[test]
+fn removes_and_restores_textures() {
+    let version = std::env::temp_dir().join(format!("rh-van-{}", std::process::id()));
+    let textures = version.join("PlatformContent").join("pc").join("textures");
+    let file = textures.join("sky").join("a.tex");
+    // Không có thư mục gốc thì không tạo gì.
+    set_textures_in(&version, true).unwrap();
+    assert!(!textures.exists());
+    std::fs::create_dir_all(textures.join("sky")).unwrap();
+    std::fs::write(&file, "goc").unwrap();
+    // Bật hai lần: rỗng, bản cất còn nguyên.
+    set_textures_in(&version, true).unwrap();
+    set_textures_in(&version, true).unwrap();
+    assert_eq!(std::fs::read_dir(&textures).unwrap().count(), 0);
+    // Có file mới xuất hiện trong lúc bật thì bị xóa, bản gốc không đổi.
+    std::fs::write(textures.join("moi.tex"), "x").unwrap();
+    set_textures_in(&version, true).unwrap();
+    assert_eq!(std::fs::read_dir(&textures).unwrap().count(), 0);
+    set_textures_in(&version, false).unwrap();
+    set_textures_in(&version, false).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "goc");
+    std::fs::remove_dir_all(&version).unwrap();
 }
 
 #[test]
 fn reads_profile() {
-    assert_eq!(parse_profile("15,1"), Profile { fps: 15, low: true });
-    assert_eq!(parse_profile("9999,0"), Profile { fps: 9999, low: false });
+    assert_eq!(
+        parse_profile("15,1"),
+        Profile {
+            fps: 15,
+            preset: Preset::SieuNhe
+        }
+    );
+    assert_eq!(
+        parse_profile("30,2"),
+        Profile {
+            fps: 30,
+            preset: Preset::CanBang
+        }
+    );
+    assert_eq!(
+        parse_profile("9999,0"),
+        Profile {
+            fps: 9999,
+            preset: Preset::Theo
+        }
+    );
     assert_eq!(parse_profile("hỏng"), Profile::default());
 }
 
@@ -462,11 +801,28 @@ fn reads_profile() {
 fn rewrites_only_the_three_tags() {
     let xml = r#"<int name="FramerateCap">60</int><token name="SavedQualityLevel">8</token><int name="GraphicsQualityLevel">17</int><bool name="Fullscreen">false</bool>"#;
     let original: Vec<String> = ["60", "8", "17"].map(String::from).to_vec();
-    let low = rewrite(xml, &original, Profile { fps: 15, low: true });
+    let low = rewrite(
+        xml,
+        &original,
+        Profile {
+            fps: 15,
+            preset: Preset::SieuNhe,
+        },
+    );
     assert_eq!(read_tag(&low, "FramerateCap"), Some("15"));
     assert_eq!(read_tag(&low, "SavedQualityLevel"), Some("1"));
     assert_eq!(read_tag(&low, "GraphicsQualityLevel"), Some("1"));
     assert_eq!(read_tag(&low, "Fullscreen"), Some("false"));
-    assert_eq!(rewrite(&low, &original, Profile { fps: 0, low: false }), xml);
+    assert_eq!(
+        rewrite(
+            &low,
+            &original,
+            Profile {
+                fps: 0,
+                preset: Preset::Theo
+            }
+        ),
+        xml
+    );
     assert_eq!(set_tag("<a/>", "FramerateCap", "1"), "<a/>");
 }

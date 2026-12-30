@@ -150,14 +150,26 @@ struct Guess {
     names: std::collections::BTreeMap<u32, Login>,
     /// Số lần liên tiếp đọc file đăng nhập không ra gì.
     misses: u8,
+    /// Cửa sổ Roblox người dùng vừa thao tác (foreground gần nhất).
+    active: Option<u32>,
 }
 
 impl Guess {
     fn update(&mut self, running: &HashSet<u32>, hub: &std::collections::BTreeMap<u32, String>, now: Option<Login>) {
         let outside: Vec<u32> = running.iter().copied().filter(|p| !hub.contains_key(p)).collect();
         self.names.retain(|p, _| outside.contains(p));
+        // Cửa sổ ngoài hub người dùng vừa thao tác: nơi vừa đăng xuất / đổi tài khoản.
+        let active = self.active.filter(|p| outside.contains(p));
         if now.is_none() {
-            self.names.clear();
+            // Biết cửa sổ nào thì chỉ bỏ tên cửa sổ đó, giữ tên các cửa sổ khác.
+            match active {
+                Some(pid) => {
+                    self.names.remove(&pid);
+                }
+                // Đang dùng một cửa sổ do hub mở thì không đụng tới cửa sổ ngoài.
+                None if self.active.is_some_and(|p| hub.contains_key(&p)) => {}
+                None => self.names.clear(),
+            }
         }
         // Tên trùng acc hub đang mở: nhiều khả năng file do lần mở đó ghi.
         let from_hub = now.as_ref().is_some_and(|l| {
@@ -174,7 +186,7 @@ impl Guess {
         // Một PID mới ngoài HUB vẫn là cửa sổ mới, kể cả tài khoản hiện tại
         // trùng với một tài khoản khác đang mở trong hub. PID do hub mở đã được
         // ghi vào HUB ngay lúc spawn nên không cần chặn theo tên toàn cục.
-        if !from_hub || fresh.len() == 1 {
+        if !from_hub || fresh.len() == 1 || (self.started && !fresh.is_empty()) {
             if let Some(login) = now.as_ref() {
                 let target = match fresh.as_slice() {
                     // PID mới xuất hiện là cửa sổ vừa được mở. Dùng phiên đăng nhập
@@ -183,12 +195,21 @@ impl Guess {
                     // Chỉ gán lại PID cũ khi có thay đổi tài khoản rõ ràng và
                     // chỉ còn đúng một cửa sổ ngoài hub.
                     [] if changed && outside.len() == 1 => outside.first().copied(),
+                    // Nhiều cửa sổ ngoài: tài khoản đổi ở cửa sổ vừa thao tác.
+                    [] if changed => active,
                     // Khi hub khởi động, có thể nhận một cửa sổ đã mở sẵn.
                     [] if !self.started && outside.len() == 1 => outside.first().copied(),
                     _ => None,
                 };
                 if let Some(pid) = target {
                     self.names.insert(pid, login.clone());
+                }
+                // Mở nhiều Roblox cùng lúc: một lượt quét thấy vài PID mới, tất cả đều
+                // đăng nhập bằng phiên đang lưu. Lúc hub vừa bật thì không đoán.
+                if self.started && fresh.len() > 1 {
+                    for &pid in &fresh {
+                        self.names.insert(pid, login.clone());
+                    }
                 }
             }
         }
@@ -243,6 +264,25 @@ fn guesses_window_owner() {
     g.update(&pids(&[2, 3]), &none, login("b"));
     assert_eq!(g.names.get(&2).map(|l| l.name.as_str()), Some("b"));
     assert_eq!(g.names.get(&3).map(|l| l.name.as_str()), Some("b"));
+
+    // Ba cửa sổ ngoài hub: đăng xuất rồi đăng nhập acc khác ở cửa sổ 3.
+    let mut g = Guess::default();
+    g.update(&pids(&[2]), &none, login("a"));
+    g.update(&pids(&[2, 3]), &none, login("b"));
+    g.update(&pids(&[2, 3, 4]), &none, login("c"));
+    g.active = Some(3);
+    g.update(&pids(&[2, 3, 4]), &none, None);
+    assert!(!g.names.contains_key(&3) && g.names.contains_key(&2) && g.names.contains_key(&4));
+    g.update(&pids(&[2, 3, 4]), &none, login("d"));
+    assert_eq!(g.names.get(&3).map(|l| l.name.as_str()), Some("d"));
+    assert_eq!(g.names.get(&2).map(|l| l.name.as_str()), Some("a"));
+    assert_eq!(g.names.get(&4).map(|l| l.name.as_str()), Some("c"));
+
+    // Mở một loạt cửa sổ: nhiều PID mới trong cùng một lượt quét vẫn có tên.
+    let mut g = Guess::default();
+    g.update(&pids(&[2]), &hub, login("a"));
+    g.update(&pids(&[2, 3, 4]), &hub, login("a"));
+    assert!([3, 4].iter().all(|p| g.names.get(p).is_some_and(|l| l.name == "a")));
 
     // Tài khoản hiện tại trùng với một acc đang mở trong hub,
     // nhưng PID ngoài hub mới vẫn cần nhận tên phiên hiện tại.
@@ -305,7 +345,17 @@ fn stored_login() -> Option<Login> {
     Some(Login { uid, name })
 }
 
+/// PID của cửa sổ đang ở foreground, nếu là Roblox.
+fn foreground_roblox(running: &HashSet<u32>) -> Option<u32> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    running.contains(&pid).then_some(pid)
+}
+
 fn name_windows(guess: &mut Guess, running: &HashSet<u32>) {
+    // Chuyển sang app khác thì vẫn nhớ cửa sổ Roblox dùng gần nhất.
+    guess.active = foreground_roblox(running).or(guess.active).filter(|p| running.contains(p));
     let hub = HUB.lock().unwrap_or_else(|e| e.into_inner()).clone();
     // Roblox đang mở thêm cửa sổ thì ghi đè file này, đọc hụt vài lần không phải là đăng xuất.
     let now = match stored_login() {
@@ -322,7 +372,19 @@ fn name_windows(guess: &mut Guess, running: &HashSet<u32>) {
         }
         None => None,
     };
+    let before = guess.names.clone();
     guess.update(running, &hub, now);
+    // Đổi tài khoản hoặc đăng xuất: tên đọc từ log game trước đó của cửa sổ này đã cũ.
+    {
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        for (pid, login) in &before {
+            if guess.names.get(pid).is_none_or(|l| l.name != login.name)
+                && seen.get(pid).is_some_and(|s| s.play.is_none())
+            {
+                seen.remove(pid);
+            }
+        }
+    }
     let old = native().clone();
     // Tải ảnh ngoài khóa để luồng vẽ không phải đợi mạng.
     let fresh: std::collections::BTreeMap<_, _> = guess

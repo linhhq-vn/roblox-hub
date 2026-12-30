@@ -764,6 +764,30 @@ fn keep_above(window: HWND, game: HWND) {
     }
 }
 
+/// (tên, rộng, x, y) của hai hình góc dưới (trái, phải) của ô `rc` đang hiện game ở `game`.
+fn game_corner_spots(set: &Set, rc: RECT, game: RECT, s: f32) -> [(&'static str, i32, i32, i32); 2] {
+    let px = |v: f32| (v * s).round() as i32;
+    [(false, set.bottom_left[0]), (true, set.bottom_right[0])].map(|(right, item)| {
+        // Bề rộng ứng với chiều cao cho trước, để hình cao như cây không lấn nhiều hơn hình thấp.
+        let wide = |height: i32| height * 1000 / size_of(item.0, 1000).1.max(1);
+        let side = if right { rc.right - game.right } else { game.left - rc.left };
+        // Giữ hình nhỏ: cao 28. Chỉ khi game chừa lề hai bên mới to theo lề, tới 46.
+        let w = side.min(wide(px(46.0))).max(wide(px(28.0)));
+        let h = size_of(item.0, w).1;
+        let x = if right { rc.right - w - px(3.0) } else { rc.left + px(3.0) };
+        (item.0, w, x, rc.bottom - h - px(3.0))
+    })
+}
+
+/// Vẽ hai hình góc vào ảnh của ô (dùng khi kéo ô, để hình đi theo ô).
+/// `rc` và `game` cùng hệ toạ độ; ảnh có góc trên trái tại góc trên trái của `rc`.
+pub fn draw_game_corners(hdc: gdi::HDC, rc: RECT, game: RECT, s: f32) {
+    let Some(set) = active() else { return };
+    for (name, w, x, y) in game_corner_spots(&set, rc, game, s) {
+        draw(hdc, name, w, false, x - rc.left, y - rc.top);
+    }
+}
+
 /// Gọi mỗi nhịp: đặt hình nhỏ ở hai góc dưới của từng ô có game, đi theo cửa sổ hub.
 /// Game giữ nguyên cỡ; hình nằm trong phần lề trống nếu có, không thì chỉ lấn một góc nhỏ.
 pub fn sync_game_corners(main: HWND) {
@@ -774,7 +798,6 @@ pub fn sync_game_corners(main: HWND) {
             && unsafe { wm::IsWindowVisible(main).as_bool() && !wm::IsIconic(main).as_bool() }
     });
     let s = scale_of(main);
-    let px = |v: f32| (v * s).round() as i32;
     // (ô, bên phải) -> (tên, rộng, x, y, game kiểu neo)
     let mut wanted = HashMap::new();
     // Rê chuột vào một ô thì hub tạm "xuyên chuột" để chạm thẳng vào Roblox phía dưới (và luôn nằm trên cùng).
@@ -788,15 +811,8 @@ pub fn sync_game_corners(main: HWND) {
                 continue;
             }
         }
-        for (right, item) in [(false, set.bottom_left[0]), (true, set.bottom_right[0])] {
-            // Bề rộng ứng với chiều cao cho trước, để hình cao như cây không lấn nhiều hơn hình thấp.
-            let wide = |height: i32| height * 1000 / size_of(item.0, 1000).1.max(1);
-            let side = if right { rc.right - game.right } else { game.left - rc.left };
-            // Giữ hình nhỏ: cao 28. Chỉ khi game chừa lề hai bên mới to theo lề, tới 46.
-            let w = side.min(wide(px(46.0))).max(wide(px(28.0)));
-            let h = size_of(item.0, w).1;
-            let x = if right { rc.right - w - px(3.0) } else { rc.left + px(3.0) };
-            let y = rc.bottom - h - px(3.0);
+        for (right, (name, w, x, y)) in [false, true].into_iter().zip(game_corner_spots(set, rc, game, s)) {
+            let h = size_of(name, w).1;
             // Bảng, hộp thoại hay ứng dụng khác đang che chỗ này thì ẩn.
             let under = unsafe { wm::WindowFromPoint(POINT { x: x + w / 2, y: y + h / 2 }) };
             let ours = through
@@ -804,7 +820,7 @@ pub fn sync_game_corners(main: HWND) {
                 || unsafe { wm::IsChild(slot, under).as_bool() }
                 || docked == Some(under);
             if ours && w > 0 {
-                wanted.insert((slot.0 as isize, right), (item.0, w, x, y, docked));
+                wanted.insert((slot.0 as isize, right), (name, w, x, y, docked));
             }
         }
     }

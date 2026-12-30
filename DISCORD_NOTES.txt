@@ -1,14 +1,12 @@
-+ Kéo thả đổi vị trí các ô Roblox, có hiệu ứng xem trước và tự dồn các ô
-+ Kéo thả sắp xếp thẻ tài khoản, chuyển nhóm và gom nhóm
-+ Thêm tùy chỉnh FPS và đồ họa thấp chung hoặc riêng từng tài khoản
-+ Hỗ trợ mở Roblox lần lượt theo cấu hình để giảm tải khi khởi chạy nhiều acc
-+ Tối ưu kéo thả, cuộn danh sách, cache tài khoản và hiệu ứng tuyết để giao diện mượt hơn
-+ Bổ sung đo độ trễ chuột/phím và thời gian xử lý, ghi thống kê vào roblox-hub.log
-+ Cải thiện con trỏ tùy chỉnh và chuyển đổi focus/Alt+Tab khi dùng chuột ảo
-+ Cải thiện lấy tên game khi Roblox API trả về TITLE UNAVAILABLE
-+ Android: thêm tuyết rơi và dây đèn Noel
-+ GitHub Actions: tự build, đánh phiên bản và ký APK Android
-+ Tiếp tục hỗ trợ trang trí theo mùa, lời chúc Tết và giao diện Android đổi theo mùa
-- Cấu hình FPS/đồ họa mới áp dụng sau khi đóng và mở lại cửa sổ Roblox
 
-Lưu ý phạm vi: ZIP phát hành được đối chiếu chưa chứa phần chuyển giao giao diện sang GPUI đang có trong thư mục phát triển D:\RobloxHub. Không quảng bá phần GPUI như tính năng đã phát hành cho đến khi được tích hợp, build và kiểm thử.
++ Chống chờ Roblox: kiểm tra trạng thái cửa sổ bằng IsHungAppWindow, gửi thông báo kích hoạt qua PostMessageW
++ Giấu sớm cửa sổ Roblox mới/cửa sổ chờ; khôi phục cửa sổ không được nhúng và nút taskbar
++ Mỗi nhịp chỉ nhúng một cửa sổ Roblox đang phản hồi; giảm lệnh SetWindowPos dư thừa khi theo chuột
++ Tăng TIMER_FOCUS lên 80 ms và bỏ qua nhịp xử lý tái nhập
++ Tự tắt Discord In-Game Overlay cho Roblox trong cấu hình Discord nếu tìm thấy mục phù hợp
++ Ẩn cửa sổ Discord Overlay, đặt xuyên chuột/không kích hoạt và bỏ qua khi kiểm tra foreground
++ Thêm ba mức đồ họa, tùy chỉnh FPS và chọn renderer: Tự động / DirectX 11 / Vulkan
++ Sao lưu và khôi phục ClientAppSettings.json; thêm tùy chọn sao lưu/trả lại thư mục textures
++ Kéo ô: chọn ô bị che nhiều nhất làm đích; ô trống cũng trượt theo
++ Cải thiện nhận diện tài khoản khi đăng xuất, đổi tài khoản hoặc mở nhiều cửa sổ Roblox
++ GPUI vẽ dây trang trí theo mùa và icon Nhật ký/Cài đặt; sidebar và vùng ô vẫn còn phần Win32/GDI

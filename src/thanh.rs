@@ -2,8 +2,12 @@
 //! nên toạ độ cũ giữ nguyên; nút GDI vẫn còn (ẩn) để giữ id, chỗ đứng và chỗ mở dropdown.
 use super::*;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use gpui::{Context, MouseButton, Rgba, SharedString, Window, div, img, prelude::*, px, rgb, uniform_list};
+use gpui::{Context, MouseButton, Rgba, SharedString, Window, canvas, div, img, prelude::*, px, rgb, uniform_list};
 use windows::Win32::Graphics::Gdi as gdi;
+use windows::Win32::UI::WindowsAndMessaging as wm;
+
+/// Bật khi GĐ 4 chuyển xong sidebar sang GPUI.
+const SIDEBAR_GPUI: bool = false;
 
 type O = [i32; 4];
 
@@ -33,6 +37,12 @@ struct Anh {
     snow_on: bool,
     lights_on: bool,
     frame: u32,
+    /// Chiều cao dải dây đèn dưới thanh trên (0 = không treo).
+    dai: i32,
+    blink: u32,
+    /// Cửa sổ con của khung nằm trong dải đó: khung vẫn phải giữ lại phần này.
+    che: Vec<O>,
+    day: u32,
     nut: Vec<Nut>,
     trai: String,
     phai: String,
@@ -61,6 +71,7 @@ fn chup() -> Option<Anh> {
             let _ = gdi::ScreenToClient(khung, &mut p);
             [p.x, p.y, r.right - r.left, r.bottom - r.top]
         };
+        let tren = (labels::size("/thanh_tren/cao") * s) as i32;
         let nut = st
             .buttons
             .iter()
@@ -75,8 +86,8 @@ fn chup() -> Option<Anh> {
                     hwnd: b.hwnd.0 as isize,
                     o: trong(r),
                     chu: match id {
-                        ID_SYS => ">_".into(),
-                        ID_SETTINGS => "⚙".into(),
+                        // Hai nút này vẽ hình (`day_den::icon`), không dùng chữ.
+                        ID_SYS | ID_SETTINGS => String::new(),
                         _ => button_label(st, id).to_string(),
                     },
                     mau: [so(bg), so(fg), so(vien)],
@@ -85,7 +96,6 @@ fn chup() -> Option<Anh> {
                 }
             })
             .collect();
-        let tren = (labels::size("/thanh_tren/cao") * s) as i32;
         let duoi = (32.0 * s) as i32;
         let chip = update::found().map(|tag| {
             let w = (330.0 * s) as i32;
@@ -98,7 +108,28 @@ fn chup() -> Option<Anh> {
         let f = system_window::game_frame();
         // Snapshot dữ liệu trước render; GPUI chỉ dựng các thẻ nằm trong viewport.
         let side = sidebar::gpui_bounds(vo);
-        let cards = sidebar::gpui_cards();
+        // Khi sidebar còn vẽ bằng GDI thì danh sách GPUI bị che, dựng ra chỉ tốn công.
+        let cards = if SIDEBAR_GPUI { sidebar::gpui_cards() } else { Vec::new() };
+        let season = snow::season();
+        let snow_on = snow::snow_enabled();
+        let lights_on = snow::lights_enabled();
+        let festive = season != season::Season::Normal;
+        let dai = if lights_on && festive { (day_den::STRIP * s).ceil() as i32 } else { 0 };
+        let mut che = Vec::new();
+        if dai > 0 {
+            let mut con = wm::GetWindow(khung, wm::GW_CHILD).unwrap_or_default();
+            while !con.is_invalid() {
+                if IsWindowVisible(con).as_bool() {
+                    let mut r = RECT::default();
+                    let _ = GetWindowRect(con, &mut r);
+                    let o = trong(r);
+                    if o[1] < tren + dai && o[1] + o[3] > tren {
+                        che.push(o);
+                    }
+                }
+                con = wm::GetWindow(con, wm::GW_HWNDNEXT).unwrap_or_default();
+            }
+        }
         Anh {
             rong: rc.right,
             cao: rc.bottom,
@@ -108,11 +139,20 @@ fn chup() -> Option<Anh> {
             sidebar: side,
             sidebar_top: sidebar::gpui_list_top(),
             cards,
-            season: snow::season(),
+            season,
             theme_name: theme::current(),
-            snow_on: snow::snow_enabled(),
-            lights_on: snow::lights_enabled(),
-            frame: (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() / 80) as u32,
+            snow_on,
+            lights_on,
+            // Chỉ đổi theo thời gian khi có thứ chuyển động, để đứng yên thì GPUI không vẽ lại.
+            frame: if snow_on && festive {
+                (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() / 80) as u32
+            } else {
+                0
+            },
+            dai,
+            blink: if dai > 0 { snow::blink() } else { 0 },
+            che,
+            day: so(theme::get(C::ChuPhu)),
             nut,
             trai: st.status.to_string(),
             phai: format!(
@@ -151,6 +191,17 @@ fn khoet(a: &Anh) {
             gdi::CombineRgn(vung, vung, side, gdi::RGN_OR);
             let _ = gdi::DeleteObject(side);
         }
+        // Dải dây đèn: để GPUI lộ ra, trừ chỗ các cửa sổ con (ô, sidebar) đang đè lên.
+        if a.dai > 0 {
+            let dai = gdi::CreateRectRgn(0, a.tren, a.rong, a.tren + a.dai);
+            for [x, y, w, h] in &a.che {
+                let con = gdi::CreateRectRgn(*x, *y, x + w, y + h);
+                gdi::CombineRgn(dai, dai, con, gdi::RGN_DIFF);
+                let _ = gdi::DeleteObject(con);
+            }
+            gdi::CombineRgn(vung, vung, dai, gdi::RGN_DIFF);
+            let _ = gdi::DeleteObject(dai);
+        }
         // Windows giữ luôn `vung`, không được xoá.
         gdi::SetWindowRgn(gpui_vo::khung(), vung, true);
     }
@@ -165,12 +216,16 @@ impl Thanh {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_millis(60)).await;
+                // Đang kéo thẻ hoặc kéo ô: dây đèn đứng yên, nhường luồng giao diện cho khối đang kéo.
+                if crate::sidebar::dragging() || crate::slotdrag::active() {
+                    continue;
+                }
                 // Chụp và khoét ngoài lượt cập nhật view, tránh Windows gọi ngược vào GPUI.
                 let moi = chup();
                 let ok = this.update(cx, |t, cx| match moi {
                     Some(a) if a != t.anh => {
-                        let doi = (a.rong, a.cao, a.tren, a.duoi, a.khung_id)
-                            != (t.anh.rong, t.anh.cao, t.anh.tren, t.anh.duoi, t.anh.khung_id);
+                        let doi = (a.rong, a.cao, a.tren, a.duoi, a.khung_id, a.sidebar, a.dai, &a.che)
+                            != (t.anh.rong, t.anh.cao, t.anh.tren, t.anh.duoi, t.anh.khung_id, t.anh.sidebar, t.anh.dai, &t.anh.che);
                         t.anh = a;
                         cx.notify();
                         doi.then(|| t.anh.clone())
@@ -202,7 +257,7 @@ impl Render for Thanh {
         let k = window.scale_factor();
         let d = move |v: i32| px(v as f32 / k);
         let o = move |r: O| div().absolute().left(d(r[0])).top(d(r[1])).w(d(r[2])).h(d(r[3]));
-        let [tren, duoi, vien, mo, cham, nen_chip, chu_chip, nhom, day] = a.mau.map(rgb);
+        let [tren, duoi, vien, mo, cham, nen_chip, chu_chip, nhom, _] = a.mau.map(rgb);
         let chu = px(13.0 * a.co as f32 / 100.0);
 
         let mut goc = div()
@@ -244,48 +299,21 @@ impl Render for Thanh {
                     x += w + (8.0 * k) as i32;
                 }
             }
-
-            // Dây Noel chỉ nằm trong khoảng trống giữa nút Tài khoản và Auto.
-            if a.season == season::Season::Noel {
-                let account_right = a.nut.iter().find(|n| n.id == ID_ACCOUNTS).map(|n| n.o[0] + n.o[2]);
-                // Nút Auto hiển thị trên thanh là ID_GRID_AUTO (ID_AUTO là công tắc tự nhúng, không phải nút lưới).
-                let auto_left = a.nut.iter().find(|n| n.id == ID_GRID_AUTO).map(|n| n.o[0]);
-                if let (Some(left), Some(right)) = (account_right, auto_left) {
-                    let inset = (8.0 * k).round() as i32;
-                    let left = left + inset;
-                    let right = right - inset;
-                    let step = (36.0 * k).round().max(1.0) as i32;
-                    if right - left >= step {
-                        let count = ((right - left) / step + 1).max(1);
-                        for i in 0..count {
-                            let x0 = left + i * step;
-                            let mid = x0 + step / 2;
-                            let y0 = (a.tren as f32 - 17.0 * k).max(0.0);
-                            let sag = 7.0 * k;
-                            for j in 0..=12 {
-                                let t = j as f32 / 12.0;
-                                let x = x0 + (step as f32 * t).round() as i32;
-                                let y = (y0 + sag * (std::f32::consts::PI * t).sin()) as i32;
-                                goc = goc.child(o([x, y, (1.5 * k).max(1.0) as i32, (1.5 * k).max(1.0) as i32]).rounded_full().bg(day));
-                            }
-                            let palette = [0x5f5affu32, 0x66d1ff, 0x8ac34c, 0xffa95a];
-                            let raw = palette[i as usize % palette.len()];
-                            let color = rgb(((raw & 0xff) << 16) | (raw & 0xff00) | ((raw >> 16) & 0xff));
-                            let lit = (i as u32 + a.frame / 12) % 2 == 0;
-                            let bulb_y = (y0 + sag * (std::f32::consts::PI * 0.5)).round() as i32;
-                            goc = goc.child(o([mid - (8.0 * k) as i32, bulb_y - (4.0 * k) as i32, (16.0 * k).max(2.0) as i32, (16.0 * k).max(2.0) as i32]).rounded_full().bg(color).opacity(if lit { 0.18 } else { 0.07 }));
-                            goc = goc.child(o([mid - (5.0 * k) as i32, bulb_y - (2.0 * k) as i32, (10.0 * k).max(2.0) as i32, (11.0 * k).max(2.0) as i32]).rounded_full().bg(color).opacity(if lit { 0.35 } else { 0.14 }));
-                            let dim = if lit { color } else { rgb(0x9a9a9a) };
-                            goc = goc.child(o([mid - (3.0 * k) as i32, bulb_y, (6.0 * k).max(2.0) as i32, (8.0 * k).max(2.0) as i32]).rounded_full().bg(dim));
-                        }
-                    }
-                }
-            }
+        }
+        // Dây đèn treo dưới thanh trên; tuyết vẽ sau nên rơi trước dây.
+        if a.dai > 0 {
+            let (season, blink, day, nen) = (a.season, a.blink, a.day, a.mau[7]);
+            goc = goc.child(o([0, a.tren, a.rong, a.dai]).bg(nhom).child(
+                canvas(|_, _, _| (), move |bounds, _, window, _| {
+                    day_den::paint(window, bounds, season, blink, day, nen);
+                })
+                .size_full(),
+            ));
         }
         if a.snow_on && a.season != season::Season::Normal {
             for i in 0..24u32 {
                 let x = ((i.wrapping_mul(97).wrapping_add(a.frame.wrapping_mul(3))) % (a.rong.max(1) as u32)) as i32;
-                let y = ((i.wrapping_mul(31).wrapping_add(a.frame.wrapping_mul(2))) % (a.tren.max(1) as u32)) as i32;
+                let y = ((i.wrapping_mul(31).wrapping_add(a.frame.wrapping_mul(2))) % ((a.tren + a.dai).max(1) as u32)) as i32;
                 let size = if i % 5 == 0 { (4.0 * k) as i32 } else { (2.0 * k).max(1.0) as i32 };
                 goc = goc.child(o([x, y, size, size]).rounded_full()
                     .bg(rgb(if i % 4 == 0 { 0xd8efff } else { 0xffffff }))
@@ -317,8 +345,20 @@ impl Render for Thanh {
                 .border_1()
                 .border_color(bd)
                 .bg(bg)
-                .text_color(fg)
-                .child(chu);
+                .text_color(fg);
+            e = if id == ID_SYS || id == ID_SETTINGS {
+                let (gear, color) = (id == ID_SETTINGS, nut.mau[1]);
+                let side = px(20.0 * a.co as f32 / 100.0);
+                e.child(
+                    canvas(|_, _, _| (), move |bounds, _, window, _| {
+                        day_den::icon(window, bounds, gear, color);
+                    })
+                    .w(side)
+                    .h(side),
+                )
+            } else {
+                e.child(chu)
+            };
             if !nut.khoa {
                 e = e.cursor_pointer().hover(|s| s.opacity(0.85)).active(|s| s.opacity(0.7));
             }

@@ -13,7 +13,7 @@ use windows::Win32::Graphics::Gdi as gdi;
 use windows::Win32::UI::WindowsAndMessaging as wm;
 
 use super::season::{self, Season};
-use super::{C, c_bg, fill, ini_get, ini_set, labels, mix, scale_of, theme, ui};
+use super::{ini_get, ini_set, labels, scale_of, theme, ui};
 
 const COUNT: usize = 45;
 const TICK_MS: u32 = 40;
@@ -452,80 +452,6 @@ fn bat_pixel(x: f32, y: f32, mid: f32) -> (f32, f32, f32, f32) {
     (155.0, 105.0, 215.0, alpha)
 }
 
-/// Treo đồ trang trí theo một sợi dây: đèn ông sao (Trung Thu) hoặc bí ngô (Halloween).
-unsafe fn hanging(hdc: gdi::HDC, top: i32, width: i32, s: f32, tick: u32) {
-    let px = |v: f32| (v * s) as i32;
-    let step = px(52.0).max(1);
-    let star = SEASON.get() == Season::MidAutumn;
-    let rgb = |v: u32| windows::Win32::Foundation::COLORREF(v); // 0x00BBGGRR
-    unsafe {
-        let pen = gdi::CreatePen(gdi::PS_SOLID, px(1.0).max(1), theme::get(C::ChuPhu));
-        let old = gdi::SelectObject(hdc, pen);
-        let _ = gdi::MoveToEx(hdc, 0, top + px(1.0), None);
-        let _ = gdi::LineTo(hdc, width, top + px(1.0));
-        for i in 0..width / step + 1 {
-            let mid = i * step + step / 2;
-            let dim = (i as u32 + tick / BLINK) % 2 == 0;
-            let color = if star && i % 2 == 0 { rgb(0x3030E8) } else if star { rgb(0x30CCFF) } else { rgb(0x1E86FF) };
-            let color = if dim { mix(color, c_bg(), 30) } else { color };
-            if star {
-                let brush = gdi::CreateSolidBrush(color);
-                let before = gdi::SelectObject(hdc, brush);
-                let points: [POINT; 10] = std::array::from_fn(|k| {
-                    let (sin, cos) = (k as f32 * 36.0).to_radians().sin_cos();
-                    let far = if k % 2 == 0 { 7.5 } else { 3.2 };
-                    POINT { x: mid + px(sin * far), y: top + px(8.5 - cos * far) }
-                });
-                let _ = gdi::Polygon(hdc, &points);
-                gdi::SelectObject(hdc, before);
-                let _ = gdi::DeleteObject(brush);
-            } else {
-                let part = |left: f32, from: f32, w: f32, h: f32, round: f32, color| {
-                    let r = RECT { left: mid + px(left), top: top + px(from), right: mid + px(left + w), bottom: top + px(from + h) };
-                    ui::round_box(hdc, &r, px(round), color, color);
-                };
-                part(-1.0, 1.0, 2.0, 4.0, 0.0, rgb(0x3C9650)); // cuống
-                part(-7.0, 4.0, 14.0, 11.0, 10.0, color); // quả
-                part(-4.0, 7.0, 2.0, 2.0, 0.0, rgb(0x00143C)); // mắt
-                part(2.0, 7.0, 2.0, 2.0, 0.0, rgb(0x00143C));
-                part(-3.0, 11.0, 6.0, 1.5, 0.0, rgb(0x00143C)); // miệng
-            }
-        }
-        gdi::SelectObject(hdc, old);
-        let _ = gdi::DeleteObject(pen);
-    }
-}
-
-/// Dây cờ tam giác nhiều màu. Cao không quá 16px như dây đèn.
-unsafe fn flags(hdc: gdi::HDC, top: i32, width: i32, s: f32, _: u32) {
-    const COLORS: [u32; 4] = [0x6B6BFF, 0x3DD5FF, 0xE0C030, 0x70C850]; // COLORREF: 0x00BBGGRR
-    let px = |v: f32| (v * s) as i32;
-    let step = px(24.0).max(1);
-    unsafe {
-        let pen = gdi::CreatePen(gdi::PS_SOLID, px(1.0).max(1), theme::get(C::ChuPhu));
-        let old_pen = gdi::SelectObject(hdc, pen);
-        for i in 0..width / step + 1 {
-            let x = i * step;
-            let brush = gdi::CreateSolidBrush(windows::Win32::Foundation::COLORREF(COLORS[i as usize % COLORS.len()]));
-            let old_brush = gdi::SelectObject(hdc, brush);
-            let old = gdi::SelectObject(hdc, gdi::GetStockObject(gdi::NULL_PEN));
-            let corners = [
-                POINT { x: x + px(3.0), y: top + px(1.0) },
-                POINT { x: x + step - px(2.0), y: top + px(1.0) },
-                POINT { x: x + step / 2, y: top + px(15.0) },
-            ];
-            let _ = gdi::Polygon(hdc, &corners);
-            gdi::SelectObject(hdc, old);
-            gdi::SelectObject(hdc, old_brush);
-            let _ = gdi::DeleteObject(brush);
-        }
-        let _ = gdi::MoveToEx(hdc, 0, top + px(1.0), None);
-        let _ = gdi::LineTo(hdc, width, top + px(1.0));
-        gdi::SelectObject(hdc, old_pen);
-        let _ = gdi::DeleteObject(pen);
-    }
-}
-
 fn flake_bitmap(size: i32, crystal: bool, dark: bool) -> Option<gdi::HBITMAP> {
     // Nền sáng thì bông màu xanh nhạt, trắng sẽ không thấy.
     let (r, g, b) = if dark { (255.0, 255.0, 255.0) } else { (125.0, 165.0, 210.0) };
@@ -622,80 +548,18 @@ unsafe fn blend(hdc: gdi::HDC, source: gdi::HDC, f: &Flake, x: i32, y: i32) {
     }
 }
 
-/// Dây đèn: dây võng và bóng nhiều màu, chớp xen kẽ.
-unsafe fn lights(hdc: gdi::HDC, top: i32, width: i32, s: f32, tick: u32) {
-    const COLORS: [u32; 4] = [0x5F5AFF, 0x66D1FF, 0x8AC34C, 0xFFA95A]; // COLORREF: 0x00BBGGRR
-    let px = |v: f32| (v * s) as i32;
-    let step = px(36.0).max(1);
-    unsafe {
-        let pen = gdi::CreatePen(gdi::PS_SOLID, px(1.0).max(1), theme::get(C::ChuPhu));
-        let old = gdi::SelectObject(hdc, pen);
-        for i in 0..width / step + 1 {
-            let x = i * step;
-            let _ = gdi::MoveToEx(hdc, x, top, None);
-            let _ = gdi::LineTo(hdc, x + step / 2, top + px(3.0));
-            let _ = gdi::LineTo(hdc, x + step, top);
-            let mut color = windows::Win32::Foundation::COLORREF(COLORS[i as usize % COLORS.len()]);
-            if (i as u32 + tick / BLINK) % 2 == 0 {
-                color = mix(color, c_bg(), 45);
-            }
-            let left = x + step / 2 - px(3.0);
-            let bulb = RECT { left, top: top + px(3.0), right: left + px(6.0), bottom: top + px(11.0) };
-            ui::round_box(hdc, &bulb, px(6.0), color, color);
-        }
-        gdi::SelectObject(hdc, old);
-        let _ = gdi::DeleteObject(pen);
-    }
-}
-
-/// Dây đèn lồng đỏ viền vàng, sáng tối xen kẽ. Cao không quá 16px để không đè lên ô game.
-unsafe fn lanterns(hdc: gdi::HDC, top: i32, width: i32, s: f32, tick: u32) {
-    let px = |v: f32| (v * s) as i32;
-    let step = px(48.0).max(1);
-    let rgb = |v: u32| windows::Win32::Foundation::COLORREF(v); // 0x00BBGGRR
-    let (red, gold) = (rgb(0x2A26E0), rgb(0x2EC4FF));
-    unsafe {
-        let pen = gdi::CreatePen(gdi::PS_SOLID, px(1.0).max(1), theme::get(C::ChuPhu));
-        let old = gdi::SelectObject(hdc, pen);
-        for i in 0..width / step + 1 {
-            let x = i * step;
-            let _ = gdi::MoveToEx(hdc, x, top, None);
-            let _ = gdi::LineTo(hdc, x + step / 2, top + px(2.0));
-            let _ = gdi::LineTo(hdc, x + step, top);
-            let body = if (i as u32 + tick / BLINK) % 2 == 0 { mix(red, c_bg(), 25) } else { red };
-            let mid = x + step / 2;
-            let part = |w: f32, from: f32, to: f32, round: f32, color| {
-                let r = RECT { left: mid - px(w / 2.0), top: top + px(from), right: mid + px(w / 2.0), bottom: top + px(to) };
-                ui::round_box(hdc, &r, px(round), color, color);
-            };
-            part(12.0, 3.0, 13.0, 10.0, body); // thân đèn
-            part(6.0, 2.0, 4.0, 0.0, gold); // nắp trên
-            part(6.0, 12.0, 14.0, 0.0, gold); // đế
-            part(2.0, 14.0, 16.0, 0.0, gold); // tua
-        }
-        gdi::SelectObject(hdc, old);
-        let _ = gdi::DeleteObject(pen);
-    }
-}
-
-/// Dây đèn là một phần nền của cửa sổ chính, vẽ trước khi cất bản sạch.
-pub fn paint_lights(main: HWND, hdc: gdi::HDC) {
-    // Trăng rằm là phong cảnh nền, tắt cùng công tắc vật rơi.
+/// Trăng rằm là phong cảnh nền của cửa sổ chính, vẽ trước khi cất bản sạch.
+/// Dây đèn các mùa do GPUI vẽ (`day_den.rs`).
+pub fn paint_moon(main: HWND, hdc: gdi::HDC) {
+    // Tắt cùng công tắc vật rơi.
     if SEASON.get() == Season::MidAutumn && SNOW_ON.get() {
         unsafe { moon(hdc, scale_of(main)) };
     }
-    if !festive() || !LIGHTS_ON.get() {
-        return;
-    }
-    let s = scale_of(main);
-    let tick = SCENE.with(|c| c.try_borrow().map_or(0, |c| c.tick));
-    let draw = match SEASON.get() {
-        Season::Tet => lanterns,
-        Season::Summer => flags,
-        Season::MidAutumn | Season::Halloween => hanging,
-        _ => lights,
-    };
-    unsafe { draw(hdc, bar(s), area(main).right, s, tick) };
+}
+
+/// Số lần đèn đã đổi sáng, để dây đèn chớp cùng nhịp với hiệu ứng.
+pub fn blink() -> u32 {
+    SCENE.with(|c| c.try_borrow().map_or(0, |c| c.tick)) / BLINK
 }
 
 /// Trăng rằm có quầng sáng và vài vết lõm, nằm góc trên bên trái, dưới dây đèn.
@@ -864,6 +728,12 @@ pub fn hush() {
 }
 
 unsafe extern "system" fn tick(_: HWND, _: u32, _: usize, _: u32) {
+    // Hình góc của ô có game đồng bộ trước mọi lần "đứng yên" bên dưới: lúc đang giữ chuột
+    // (xoay camera) hay tuyết đang nghỉ bù thì hình vẫn phải theo đúng ô. Mỗi 2 nhịp một lần.
+    thread_local!(static CORNER_TICK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if !CORNER_TICK.replace(!CORNER_TICK.get()) {
+        super::decor::sync_game_corners(super::gpui_vo::vo());
+    }
     // Đang kéo thẻ thì đứng yên một lúc, nhường luồng giao diện cho khối đang kéo.
     // Đang giữ chuột trái (tô chữ, kéo cửa sổ) cũng đứng yên.
     let held = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(1) } < 0;
@@ -901,20 +771,9 @@ fn nhip() {
         super::tray::refresh_icon(super::gpui_vo::vo());
         repaint();
     }
-    // Trước khi thoát sớm, để hình được ẩn khi hub thu nhỏ hay hết mùa.
-    // Dò cửa sổ che hình góc khá tốn, 5 lần mỗi giây là đủ.
-    if now % 5 == 0 {
-        super::decor::sync_game_corners(super::gpui_vo::vo());
-    }
     unsafe {
         if !festive() || !wm::IsWindowVisible(main).as_bool() || wm::IsIconic(super::gpui_vo::vo()).as_bool() {
             return;
-        }
-        // Đèn đổi sáng: cửa sổ chính chỉ cần vẽ lại dải dưới thanh trên.
-        if LIGHTS_ON.get() && now % BLINK == 0 {
-            let s = scale_of(main);
-            let strip = RECT { top: bar(s), bottom: bar(s) + (17.0 * s) as i32, ..area(main) };
-            let _ = gdi::InvalidateRect(main, Some(&strip), false);
         }
         if !SNOW_ON.get() {
             return;
