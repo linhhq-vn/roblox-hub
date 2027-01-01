@@ -260,6 +260,29 @@
       border-color: var(--primary);
     }
 
+    /* Nút và khung mời vào server Discord hỗ trợ */
+    .nav-actions{display:flex;align-items:center;gap:8px}
+    .navbar .brand,.nav-links a,.nav-actions .btn{white-space:nowrap}
+    @media (max-width:1100px){.navbar .nav-links{display:none}}
+    @media (min-width:1101px){.navbar .nav-links{gap:12px}.navbar .nav-links a{font-size:13px}.navbar .brand-badge{display:none}}
+    @media (max-width:420px){.navbar .navbar-inner{gap:8px}.navbar .brand{gap:6px;font-size:15px}.nav-actions{gap:6px}.navbar .brand-logo{width:34px;height:34px}}
+    @media (max-width:350px){.navbar .brand span{display:none}}
+    .discord-logo{height:1.1em;width:auto;vertical-align:-.18em}
+    .discord-icon .discord-logo{height:32px}
+    .btn-discord .discord-logo,.discord-icon .discord-logo{filter:brightness(0) invert(1)}
+    .btn-discord{background:#5865f2;color:#fff;padding:9px 14px;font-size:13px;white-space:nowrap}
+    .btn-discord:hover{background:#4752c4}
+    .discord-banner{display:flex;align-items:center;gap:16px;max-width:620px;margin:6px auto 18px;padding:16px 20px;border-radius:var(--radius-lg);background:linear-gradient(135deg,#5865f2,#4752c4);color:#fff;text-align:left;text-decoration:none;animation:discordPulse 2.4s ease-out infinite;transition:transform .2s ease}
+    .discord-banner:hover{transform:translateY(-2px)}
+    .discord-icon{font-size:30px;line-height:1}
+    .discord-text{flex:1;display:flex;flex-direction:column}
+    .discord-text strong{font-size:17px}
+    .discord-text small{font-size:13px;opacity:.9}
+    .discord-cta{background:#fff;color:#3c45a5;font-weight:700;font-size:14px;padding:9px 16px;border-radius:999px;white-space:nowrap}
+    @keyframes discordPulse{0%{box-shadow:0 0 0 0 rgba(88,101,242,.65)}70%,100%{box-shadow:0 0 0 14px rgba(88,101,242,0)}}
+    @media (max-width:560px){.discord-banner{flex-direction:column;text-align:center;gap:10px}.nav-actions .btn{padding:8px 10px!important}.navbar .brand-badge{display:none}}
+    @media (prefers-reduced-motion:reduce){.discord-banner{animation:none}}
+
     .hero-meta {
       font-size: 13px;
       color: var(--text-muted);
@@ -632,9 +655,12 @@
         <a href="https://github.com/linhhq-vn/roblox-hub" target="_blank" rel="noopener">GitHub</a>
       </nav>
 
-      <a id="navDownloadBtn" href="#download" class="btn btn-primary" style="padding: 9px 16px; font-size: 13px;">
-        Tải xuống
-      </a>
+      <div class="nav-actions">
+        <a href="https://discord.gg/t7QbwRCUA7" target="_blank" rel="noopener" class="btn btn-discord"><img class="discord-logo" src="./assets/discord.svg" alt="" onerror="this.replaceWith('💬')" /> Discord</a>
+        <a id="navDownloadBtn" href="#download" class="btn btn-primary" style="padding: 9px 16px; font-size: 13px;">
+          Tải xuống
+        </a>
+      </div>
     </div>
     <canvas id="navLights" aria-hidden="true"></canvas>
   </header>
@@ -669,6 +695,15 @@
             Xem mã nguồn trên GitHub
           </a>
         </div>
+
+        <a href="https://discord.gg/t7QbwRCUA7" target="_blank" rel="noopener" class="discord-banner">
+          <span class="discord-icon" aria-hidden="true"><img class="discord-logo" src="./assets/discord.svg" alt="" onerror="this.replaceWith('💬')" /></span>
+          <span class="discord-text">
+            <strong>Cần hỗ trợ? Vào server Discord</strong>
+            <small>Hỏi cách dùng, báo lỗi và góp ý cho Roblox Hub</small>
+          </span>
+          <span class="discord-cta">Tham gia ngay →</span>
+        </a>
 
         <div class="hero-meta" id="heroMetaInfo">
           Tự động đồng bộ phiên bản mới nhất từ GitHub Releases • Miễn phí & Mã nguồn mở
@@ -818,6 +853,7 @@
         <strong>Roblox Hub</strong> — Phát triển bởi <strong>Hà Quang Linh</strong>.
       </div>
       <div>
+        <a href="https://discord.gg/t7QbwRCUA7" target="_blank" rel="noopener"><img class="discord-logo" src="./assets/discord.svg" alt="" onerror="this.replaceWith('💬')" /> Hỗ trợ qua Discord</a> &nbsp;•&nbsp;
         <a href="https://github.com/linhhq-vn/roblox-hub" target="_blank" rel="noopener">Xem tài liệu & mã nguồn trên GitHub</a>
       </div>
     </div>
