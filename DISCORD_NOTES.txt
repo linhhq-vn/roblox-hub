@@ -1,12 +1,3 @@
 
-+ Chống chờ Roblox: kiểm tra trạng thái cửa sổ bằng IsHungAppWindow, gửi thông báo kích hoạt qua PostMessageW
-+ Giấu sớm cửa sổ Roblox mới/cửa sổ chờ; khôi phục cửa sổ không được nhúng và nút taskbar
-+ Mỗi nhịp chỉ nhúng một cửa sổ Roblox đang phản hồi; giảm lệnh SetWindowPos dư thừa khi theo chuột
-+ Tăng TIMER_FOCUS lên 80 ms và bỏ qua nhịp xử lý tái nhập
-+ Tự tắt Discord In-Game Overlay cho Roblox trong cấu hình Discord nếu tìm thấy mục phù hợp
-+ Ẩn cửa sổ Discord Overlay, đặt xuyên chuột/không kích hoạt và bỏ qua khi kiểm tra foreground
-+ Thêm ba mức đồ họa, tùy chỉnh FPS và chọn renderer: Tự động / DirectX 11 / Vulkan
-+ Sao lưu và khôi phục ClientAppSettings.json; thêm tùy chọn sao lưu/trả lại thư mục textures
-+ Kéo ô: chọn ô bị che nhiều nhất làm đích; ô trống cũng trượt theo
-+ Cải thiện nhận diện tài khoản khi đăng xuất, đổi tài khoản hoặc mở nhiều cửa sổ Roblox
-+ GPUI vẽ dây trang trí theo mùa và icon Nhật ký/Cài đặt; sidebar và vùng ô vẫn còn phần Win32/GDI
++ Sửa lỗi hub bị đơ (Not Responding) khi mở nhiều cửa sổ Roblox
++ Ghi nhật ký khi giao diện đứng quá 5 giây để dễ tìm lỗi

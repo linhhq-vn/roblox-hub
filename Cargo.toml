@@ -1,6 +1,6 @@
 [package]
 name = "roblox-hub"
-version = "0.1.0"
+version = "0.1.19"
 edition = "2024"
 description = "Roblox Hub - trình quản lý nhiều cửa sổ Roblox viết bằng Rust"
 build = "build.rs"

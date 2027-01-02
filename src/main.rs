@@ -1262,6 +1262,7 @@ fn slot_action(slot: HWND, close: bool) {
 /// Giấu cửa sổ của tiến trình sắp tắt, để lúc đóng nó không chớp lên màn hình.
 /// Cửa sổ đang treo thì bỏ qua, nếu không hub bị treo theo.
 fn hide_roblox_windows(pid: u32) {
+    let _buoc = do_lag::buoc("hide_roblox_windows");
     use windows::Win32::UI::WindowsAndMessaging::{self as wm, IsHungAppWindow};
     vm_reset();
     with_state(|st| {
@@ -1903,6 +1904,7 @@ fn ensure_slots(st: &mut HubState, n: usize) {
 }
 
 fn layout(st: &mut HubState) {
+    let _buoc = do_lag::buoc("layout");
     do_lag::do_viec("doi_bo_cuc", || layout_now(st));
 }
 
@@ -2125,6 +2127,7 @@ unsafe extern "system" fn enum_roblox(hwnd: HWND, lparam: LPARAM) -> BOOL {
 }
 
 fn find_roblox_windows(own_pid: u32) -> Vec<isize> {
+    let _buoc = do_lag::buoc("find_roblox_windows");
     let mut ctx: (u32, Vec<isize>) = (own_pid, Vec::new());
     unsafe {
         let _ = EnumWindows(Some(enum_roblox), LPARAM(&mut ctx as *mut _ as isize));
@@ -2260,7 +2263,9 @@ fn is_roblox_window(hwnd: HWND) -> bool {
 
 /// Trả lại những cửa sổ đã giấu sớm mà rốt cuộc hub không nhận (hoặc hub đang thoát).
 fn restore_early(embedded: &[isize], all: bool) {
+    let _buoc = do_lag::buoc("restore_early");
     let waiting: Vec<isize> = WAITING.with(|w| w.borrow().iter().map(|x| x.raw).collect());
+    let mut tra_lai: Vec<(isize, isize)> = Vec::new();
     early().retain(|&raw, &mut (ex, since)| {
         if embedded.contains(&raw) || !unsafe { IsWindow(hwnd_of(raw)) }.as_bool() {
             return false;
@@ -2268,11 +2273,26 @@ fn restore_early(embedded: &[isize], all: bool) {
         if !all && (waiting.contains(&raw) || since.elapsed() < WAIT_MAX) {
             return true;
         }
-        unsafe {
-            SetWindowLongPtrW(hwnd_of(raw), GWL_EXSTYLE, ex);
-        }
+        tra_lai.push((raw, ex));
         false
     });
+    // SetWindowLongPtrW chờ tiến trình Roblox trả lời nên không gọi trên luồng giao diện,
+    // cũng không gọi khi đang giữ khóa EARLY. Lúc thoát (all) thì gọi tại chỗ cho chắc.
+    let tra = move || {
+        for (raw, ex) in tra_lai {
+            if all && !responds(hwnd_of(raw)) {
+                continue;
+            }
+            unsafe {
+                SetWindowLongPtrW(hwnd_of(raw), GWL_EXSTYLE, ex);
+            }
+        }
+    };
+    if all {
+        tra();
+    } else {
+        std::thread::spawn(tra);
+    }
 }
 
 /// Windows báo ngay khi có cửa sổ hiện lên hoặc di chuyển, sớm hơn vòng quét 400ms.
@@ -2601,6 +2621,7 @@ fn show_again(raw: isize, r: RECT) {
 
 /// Trả về chỗ cũ những cửa sổ chờ quá lâu (all = trả hết, khi thoát hub).
 fn unpark_waiting(embedded: &[isize], all: bool) {
+    let _buoc = do_lag::buoc("unpark_waiting");
     WAITING.with(|w| {
         w.borrow_mut().retain_mut(|x| {
             if embedded.contains(&x.raw) || !unsafe { IsWindow(hwnd_of(x.raw)) }.as_bool() {
@@ -2653,6 +2674,7 @@ fn window_key(raw: isize) -> String {
 }
 
 fn remember_order(st: &HubState) {
+    let _buoc = do_lag::buoc("remember_order");
     let mut order = load_order();
     for e in &st.embedded {
         let key = window_key(e.hwnd);
@@ -2667,6 +2689,7 @@ fn remember_order(st: &HubState) {
 
 /// Không còn tiến trình Roblox nào thì quên thứ tự.
 fn forget_order_if_idle() {
+    let _buoc = do_lag::buoc("forget_order_if_idle");
     let Some(p) = order_file().filter(|p| p.exists()) else {
         return;
     };
@@ -2677,6 +2700,7 @@ fn forget_order_if_idle() {
 
 /// Ô cũ của cửa sổ này; chưa có thì lấy ô trống không phải chỗ của cửa sổ đang chạy khác.
 fn pick_slot(st: &HubState, raw: isize) -> Option<usize> {
+    let _buoc = do_lag::buoc("pick_slot");
     let key = window_key(raw);
     let order = load_order();
     let free = |i: usize| !st.embedded.iter().any(|e| e.slot == i);
@@ -2709,6 +2733,7 @@ fn pick_slot(st: &HubState, raw: isize) -> Option<usize> {
 }
 
 fn embed(st: &mut HubState, raw: isize) -> bool {
+    let _buoc = do_lag::buoc("embed");
     let Some(slot) = pick_slot(st, raw) else {
         st.status = format!("Hết slot (tối đa {MAX_SLOTS} cửa sổ)");
         return false;
@@ -2892,6 +2917,7 @@ fn embed(st: &mut HubState, raw: isize) -> bool {
 
 /// Kiểm tra tức thì trạng thái cửa sổ, không gửi thông điệp và không chờ tiến trình Roblox.
 fn responds(h: HWND) -> bool {
+    let _buoc = do_lag::buoc("responds");
     unsafe { IsWindow(h).as_bool() && !IsHungAppWindow(h).as_bool() }
 }
 
@@ -2924,6 +2950,7 @@ fn place_docked(h: HWND, slot: HWND, frame: bool) {
 }
 
 fn reposition_docked(st: &mut HubState) {
+    let _buoc = do_lag::buoc("reposition_docked");
     unsafe {
         if IsIconic(st.main).as_bool() {
             return;
@@ -3027,6 +3054,7 @@ fn display_rect(st: &HubState, e: &Embedded) -> Option<RECT> {
 }
 
 fn release_one(e: &Embedded) {
+    let _buoc = do_lag::buoc("release_one");
     unsafe {
         let h = hwnd_of(e.hwnd);
         if !IsWindow(h).as_bool() {
@@ -3076,6 +3104,7 @@ fn release_one(e: &Embedded) {
 }
 
 fn release_all(st: &mut HubState) {
+    let _buoc = do_lag::buoc("release_all");
     vm_reset();
     unpark_waiting(&[], true);
     restore_early(&[], true);
@@ -3093,6 +3122,7 @@ thread_local! {
 }
 /// Số giây chờ trước khi nhúng cửa sổ mới (cho_nhung trong roblox-hub.ini, mặc định 0).
 fn embed_delay() -> Duration {
+    let _buoc = do_lag::buoc("embed_delay");
     static DELAY: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
     *DELAY.get_or_init(|| {
         let secs = ini_get("cho_nhung").and_then(|v| v.parse::<u64>().ok());
@@ -3101,6 +3131,7 @@ fn embed_delay() -> Duration {
 }
 
 fn window_brief(raw: isize) -> String {
+    let _buoc = do_lag::buoc("window_brief");
     let h = hwnd_of(raw);
     let mut pid = 0u32;
     let mut title = [0u16; 128];
@@ -3115,6 +3146,7 @@ fn window_brief(raw: isize) -> String {
 }
 
 fn tick(st: &mut HubState) {
+    let _buoc = do_lag::buoc("tick");
     suppress_discord_overlays();
     forget_order_if_idle();
     let before = st.embedded.len();
@@ -3767,6 +3799,7 @@ fn stage_origin() -> (i32, i32) {
 
 /// Đỗ cửa sổ Roblox ra ngoài màn hình và bỏ "luôn trên cùng".
 fn vm_park(raw: isize) {
+    let _buoc = do_lag::buoc("vm_park");
     let park =
         with_state_ref(|st| st.embedded.iter().find(|e| e.hwnd == raw).map(|e| e.park_x)).flatten();
     let Some(park_x) = park else {
@@ -4272,6 +4305,7 @@ fn vm_pick_cursor() -> bool {
 /// Nối hàng đợi chuột/phím của hub với luồng của cửa sổ Roblox rồi ẩn con trỏ ở đó,
 /// để con trỏ thật vô hình kể cả khi Roblox tự đặt hình con trỏ riêng.
 fn vm_attach_hide(win: isize) {
+    let _buoc = do_lag::buoc("vm_attach_hide");
     if VM_ATT_TID.get() != 0 || win == 0 {
         return;
     }
@@ -4297,6 +4331,7 @@ fn vm_attach_hide(win: isize) {
 }
 
 fn vm_detach_show() {
+    let _buoc = do_lag::buoc("vm_detach_show");
     let tid = VM_ATT_TID.get();
     if tid == 0 {
         return;
@@ -4418,6 +4453,7 @@ unsafe extern "system" fn enum_discord_overlay(hwnd: HWND, _: LPARAM) -> BOOL {
 }
 
 fn suppress_discord_overlays() {
+    let _buoc = do_lag::buoc("suppress_discord_overlays");
     unsafe {
         let _ = EnumWindows(Some(enum_discord_overlay), LPARAM(0));
     }
@@ -4647,6 +4683,7 @@ fn vm_leave() {
 
 /// Chuột vừa vào một ô: đưa game của ô đó xuống ngay dưới hub, đúng chỗ, rồi cho chuột xuyên qua.
 fn vm_enter(p: POINT) {
+    let _buoc = do_lag::buoc("vm_enter");
     if any_button_down() {
         return;
     }
@@ -6348,6 +6385,7 @@ fn log_event(msg: &str) {
 }
 
 fn describe_roblox_windows(own_pid: u32) -> String {
+    let _buoc = do_lag::buoc("describe_roblox_windows");
     let list: Vec<String> = find_roblox_windows(own_pid)
         .into_iter()
         .map(|h| {
@@ -6464,6 +6502,7 @@ fn main() {
         };
         let _ = SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
     }
+    do_lag::khoi_dong_giam_sat();
     roblox_watch::start();
     // Mặc định KHÔNG giữ khóa: launcher hỗ trợ nhiều cửa sổ tự lo việc này.
     // Bật bằng nút "Khóa" trên hub (được nhớ trong roblox-hub.ini).
